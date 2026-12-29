@@ -46,7 +46,8 @@ function populateForm(record){
     document.getElementById('businessTermsAccepted').required=true;
     return;
   }
-  const map={contactPersonName:'contact_person_name',businessName:'business_name',registrationNumber:'registration_number',businessIsland:'island',businessEmail:'email',businessPhone:'phone',websiteUrl:'website_url',businessAddress:'business_address',businessLatitude:'latitude',businessLongitude:'longitude',businessDescription:'description'};
+  const map={businessCategory:'category',contactPersonName:'contact_person_name',businessName:'business_name',registrationNumber:'registration_number',businessIsland:'island',businessEmail:'email',businessPhone:'phone',websiteUrl:'website_url',businessAddress:'business_address',businessLatitude:'latitude',businessLongitude:'longitude',businessDescription:'description'};
+  const category=document.getElementById('businessCategory');if(record.category&&!Array.from(category.options).some(o=>o.value===record.category))category.add(new Option('Existing business type',record.category));
   Object.entries(map).forEach(([id,key])=>{const node=document.getElementById(id);if(node)node.value=record[key]??'';});
   document.getElementById('publicContact').checked=record.public_contact!==false;
   document.getElementById('businessRegistrationAgreements').hidden=true;
@@ -151,7 +152,7 @@ async function saveBusiness(event){
     const gallery=validateImages(document.getElementById('businessGallery').files);
     const payload={
       contact_person_name:val('contactPersonName'),business_name:val('businessName'),registration_number:val('registrationNumber'),
-      category:state.record?.category||'other_tourism_service',island:val('businessIsland'),email:val('businessEmail'),phone:val('businessPhone'),
+      category:val('businessCategory')||state.record?.category,island:val('businessIsland'),email:val('businessEmail'),phone:val('businessPhone'),
       website_url:nullable('websiteUrl'),business_address:val('businessAddress'),latitude:numberOrNull('businessLatitude'),longitude:numberOrNull('businessLongitude'),
       description:val('businessDescription'),public_contact:document.getElementById('publicContact').checked,
       accuracy_confirmed:true,terms_accepted:true
