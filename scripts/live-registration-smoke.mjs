@@ -23,4 +23,11 @@ if(!signup.access_token) throw Error('Signup did not return a session; stop for 
 const login=await call('token?grant_type=password',{email,password});
 const user=await call('user',null,login.access_token);
 assert.equal(user.email,email);
-console.log('Verified authenticated QA operator account: '+user.id+'; business registration NOT yet tested');
+const n=email.match(/visitbaa(\d{3})/)[1];
+const islands=['Dharavandhoo','Eydhafushi','Kamadhoo','Maalhos','Dhonfanu','Kihaadhoo'];
+const payload={contact_person_name:'QA Operator '+n,business_name:'Visit Baa QA Guesthouse '+n,registration_number:'QA-VB-'+n,category:'other_tourism_service',island:islands[Number(n)%islands.length],email,phone:'0000000',website_url:null,business_address:'Fictional QA address',latitude:null,longitude:null,description:'Private fictional registration test; do not publish',public_contact:false,accuracy_confirmed:true,terms_accepted:true};
+const res=await fetch(url+'/rest/v1/businesses',{method:'POST',headers:{apikey:key,Authorization:'Bearer '+login.access_token,'Content-Type':'application/json',Prefer:'return=representation'},body:JSON.stringify(payload)});
+const rows=await res.json();
+if(!res.ok)throw Error('Business registration HTTP '+res.status+' '+(rows.code||''));
+assert.equal(rows.length,1);assert.equal(rows[0].business_name,payload.business_name);assert.notEqual(rows[0].status,'verified');
+console.log('Verified pending QA business '+rows[0].id+' '+n);
