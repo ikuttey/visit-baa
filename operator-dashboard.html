@@ -40,11 +40,11 @@
         <div class="field"><label for="businessIsland">Island</label><select id="businessIsland" required><option>Dharavandhoo</option><option>Dhonfanu</option><option>Eydhafushi</option><option>Fehendhoo</option><option>Fulhadhoo</option><option>Goidhoo</option><option>Hithaadhoo</option><option>Kamadhoo</option><option>Kendhoo</option><option>Kihaadhoo</option><option>Kudarikilu</option><option>Maalhos</option><option>Thulhaadhoo</option></select></div>
         <div class="field"><label for="businessEmail">Business email</label><input id="businessEmail" type="email" required maxlength="254"></div>
         <div class="field"><label for="businessPhone">Phone or WhatsApp</label><input id="businessPhone" required maxlength="50"></div>
-        <div class="field full"><label for="websiteUrl">Website or social link</label><input id="websiteUrl" type="url" maxlength="500"></div>
-        <div class="field full"><label for="businessAddress">Business address</label><textarea id="businessAddress" required maxlength="1000"></textarea></div>
+        <details class="field full"><summary>Optional website and map location</summary><div class="form-grid three"><div class="field full"><label for="websiteUrl">Website or social link</label><input id="websiteUrl" type="url" maxlength="500"></div>
+        
         <div class="field"><label for="businessLatitude">Latitude</label><input id="businessLatitude" type="number" min="-90" max="90" step="0.000001" placeholder="Optional"></div>
         <div class="field"><label for="businessLongitude">Longitude</label><input id="businessLongitude" type="number" min="-180" max="180" step="0.000001" placeholder="Optional"></div>
-        <div class="field full"><label for="businessDescription">Business description</label><textarea id="businessDescription" required minlength="20" maxlength="1500"></textarea></div>
+        </div></details><div class="field full"><label for="businessAddress">Business address</label><textarea id="businessAddress" required maxlength="1000"></textarea></div><div class="field full"><label for="businessDescription">Business description</label><textarea id="businessDescription" required minlength="20" maxlength="1500"></textarea></div>
         <div class="field"><label for="businessLogo">Upload or replace logo</label><input id="businessLogo" type="file" accept="image/jpeg,image/png,image/webp"><small id="logoHelp">JPG, PNG or WebP; maximum 5 MB.</small></div>
         <div class="field"><label for="businessGallery">Add business photographs</label><input id="businessGallery" type="file" accept="image/jpeg,image/png,image/webp" multiple><small id="galleryHelp">Add property and business photographs.</small></div>
         <div class="field full"><label class="checkbox"><input id="publicContact" type="checkbox"><span>Allow approved public listings to show business contact details.</span></label></div>
