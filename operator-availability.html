@@ -16,7 +16,7 @@
   <section class="operator-v2-page-head"><div><span class="eyebrow">Rates & availability · Channel reservations</span><h1>External bookings</h1><p>Record Booking.com, Agoda, direct and walk-in reservations. Visit Baa reduces room inventory automatically.</p></div><div class="operator-business-tools"><div class="field"><label for="businessSwitcher">Business</label><select id="businessSwitcher"></select></div><a class="button secondary" href="operator-calendar.html">Open calendar</a></div></section>
   <div id="pageMessage" class="message" hidden></div>
 
-  <section class="panel"><div class="panel-head"><div><h2>Add external booking</h2><p>Only enter confirmed reservations. Calendar inventory is adjusted by the booking RPC; availability is edited only from Calendar.</p></div></div>
+  <section class="panel"><div class="panel-head"><div><h2>Add external booking</h2><p>Add confirmed room bookings from other websites or direct guests. Available rooms update automatically.</p></div></div>
     <form id="externalBookingForm">
       <div class="form-grid three">
         <div class="field full"><label for="externalListing">Accommodation listing</label><select id="externalListing" required></select></div>
@@ -27,9 +27,9 @@
         <div class="field"><label for="externalCheckOut">Check-out</label><input id="externalCheckOut" type="date" required></div>
         <div class="field"><label for="externalRooms">Rooms booked</label><input id="externalRooms" type="number" min="1" value="1" required></div>
         <div class="field"><label for="externalGuestName">Guest name</label><input id="externalGuestName" maxlength="160" placeholder="Optional"></div>
-        <div class="field full"><label for="externalNotes">Internal notes</label><textarea id="externalNotes" maxlength="1000"></textarea></div>
+        <details class="field full"><summary>Optional internal notes</summary><div class="field full"><label for="externalNotes">Internal notes</label><textarea id="externalNotes" maxlength="1000"></textarea></div></details>
       </div>
-      <div class="form-actions"><button class="button aqua" id="saveExternalBooking" type="submit">Add booking & block inventory</button></div>
+      <div class="form-actions"><button class="button aqua" id="saveExternalBooking" type="submit">Save booking</button></div>
     </form>
   </section>
 
