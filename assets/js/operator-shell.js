@@ -33,7 +33,7 @@ export async function initializeOperatorPage(active='overview'){
   queueMicrotask(()=>import('./operator-header-layout-v2.js?v=5').catch((error)=>console.error('Operator header layout failed:',error)));
   queueMicrotask(()=>import('./operator-notifications.js?v=5').catch((error)=>console.error('Operator notification center failed:',error)));
   if(active==='listings')queueMicrotask(()=>import('./operator-content-enhancements.js?v=4').catch((error)=>console.error('Listing enhancements failed:',error)));
-  if(active==='calendar')queueMicrotask(()=>import('./operator-calendar-hardening-v2.js?v=2').catch((error)=>console.error('Calendar hardening failed:',error)));
+  if(active==='calendar')queueMicrotask(()=>import('./operator-calendar-hardening-v2.js?v=3').catch((error)=>console.error('Calendar hardening failed:',error)));
   if(active==='external')queueMicrotask(()=>import('./operator-external-booking-edit-v2.js?v=2').catch((error)=>console.error('External booking editor failed:',error)));
   if(['reservations','rates','reviews','settings','payments'].includes(active))queueMicrotask(()=>import('./operator-action-locks-v2.js?v=2').catch((error)=>console.error('Action locks failed:',error)));
   return {client:requireSupabase(),user,businesses,business};
