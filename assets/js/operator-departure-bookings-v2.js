@@ -4,7 +4,7 @@ import {localDateString} from './operator-shell.js';
 const sourceNames={direct:'Direct',walk_in:'Walk-in',agent:'Travel agent',other:'Other',visit_baa:'Visit Baa'};
 function make(tag,text='',className=''){const node=document.createElement(tag);if(text)node.textContent=text;if(className)node.className=className;return node;}
 function button(text,cls='button secondary'){const b=make('button',text,cls);b.type='button';return b;}
-function field(label,input){const l=make('label',label,'field');l.append(input);return l;}
+function field(label,input){const l=make('label',label,'field');input.setAttribute('aria-label',label);l.append(input);return l;}
 function input(type='text',maxLength=160){const i=document.createElement('input');i.type=type;if(type==='text')i.maxLength=maxLength;return i;}
 export async function openDepartureBookings({client,session,business,onChange}){
  if(document.querySelector('dialog[open]'))return;
