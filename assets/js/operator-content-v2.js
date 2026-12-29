@@ -14,7 +14,7 @@ const businessSwitcher=document.getElementById('businessSwitcher');
 const editor=document.getElementById('listingEditor');
 const form=document.getElementById('listingForm');
 const editableStatuses=new Set(['draft','changes_requested','rejected','paused']);
-const categories=new Set(['accommodation','excursion','diving','snorkelling','fishing','watersports','food_dining','transfer','conservation_experience','community_experience','other']);
+const categories=new Set(['accommodation','transfer']);
 
 function esc(value){return String(value??'').replace(/[&<>'"]/g,(c)=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));}
 function val(id){return document.getElementById(id)?.value?.trim()||'';}
@@ -39,7 +39,7 @@ function showSection(name){document.querySelector(`#editorTabs [data-section="${
 async function loadListings(){
   if(!state.business){state.listings=[];renderListings();return;}
   setPageMessage(message,'Loading listings…','loading');
-  const {data,error}=await state.client.from('listings').select('*').eq('business_id',state.business.id).order('created_at',{ascending:false});
+  const {data,error}=await state.client.from('listings').select('*').eq('business_id',state.business.id).in('category',['accommodation','transfer']).order('created_at',{ascending:false});
   if(error)throw error;state.listings=data||[];renderListings();setPageMessage(message,'');
   const requested=new URLSearchParams(location.search).get('listing');if(requested){const item=state.listings.find((x)=>x.id===requested);if(item&&businessVerified()&&businessCan(state.business,'content'))await openForEditing(item);}
 }
