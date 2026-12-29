@@ -25,7 +25,7 @@ const user=await call('user',null,login.access_token);
 assert.equal(user.email,email);
 const n=email.match(/visitbaa(\d{3})/)[1];
 const islands=['Dharavandhoo','Eydhafushi','Kamadhoo','Maalhos','Dhonfanu','Kihaadhoo'];
-const payload={contact_person_name:'QA Operator '+n,business_name:'Visit Baa QA Guesthouse '+n,registration_number:'QA-VB-'+n,category:'other_tourism_service',island:islands[Number(n)%islands.length],email,phone:'0000000',website_url:null,business_address:'Fictional QA address',latitude:null,longitude:null,description:'Private fictional registration test; do not publish',public_contact:false,accuracy_confirmed:true,terms_accepted:true};
+const payload={contact_person_name:'QA Operator '+n,business_name:'Visit Baa QA '+(Number(n)<=47?'Guesthouse':Number(n)<=62?'Hotel':Number(n)<=72?'Resort':Number(n)<=87?'Speedboat':Number(n)<=97?'Private Transfer':'Airline')+' '+n,registration_number:'QA-VB-'+n,category:'other_tourism_service',island:islands[Number(n)%islands.length],email,phone:'0000000',website_url:null,business_address:'Fictional QA address',latitude:null,longitude:null,description:'Private fictional registration test; do not publish',public_contact:false,accuracy_confirmed:true,terms_accepted:true};
 const res=await fetch(url+'/rest/v1/businesses',{method:'POST',headers:{apikey:key,Authorization:'Bearer '+login.access_token,'Content-Type':'application/json',Prefer:'return=representation'},body:JSON.stringify(payload)});
 const rows=await res.json();
 if(!res.ok)throw Error('Business registration HTTP '+res.status+' '+(rows.code||''));
