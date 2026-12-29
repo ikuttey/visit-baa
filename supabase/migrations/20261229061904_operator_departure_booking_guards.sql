@@ -1,4 +1,3 @@
--- PENDING: database approval expired. Review and apply via Supabase migration before moving to migrations/.
 -- Guard generated transport sessions against capacity and time changes that conflict with bookings.
 CREATE OR REPLACE FUNCTION public.operator_generate_listing_schedule(p_listing_id uuid, p_start_date date DEFAULT CURRENT_DATE, p_end_date date DEFAULT (CURRENT_DATE + 365))
  RETURNS integer

@@ -22,7 +22,7 @@ if(fixture==='transport')verified.category='speedboat_transfer';
 const rows={
  user_roles:[{user_id:user.id,role:'operator'}],businesses,
  listings:[],accommodation_rooms:[],room_rate_plans:[],room_availability:[],room_rate_calendar:[],availability:[],listing_schedule_rules:[],listing_schedule_exceptions:[],
- booking_enquiries:[],payment_references:[],enquiry_messages:[],reviews:[],review_responses:[],promotions:[],operator_notification_preferences:[],operator_audit_log:[],listing_arrival_guides:[],
+ booking_enquiries:[],external_transport_bookings:[],payment_references:[],enquiry_messages:[],reviews:[],review_responses:[],promotions:[],operator_notification_preferences:[],operator_audit_log:[],listing_arrival_guides:[],
  business_images:[],listing_images:[],room_images:[],listing_policies:[],transfer_route_details:[],listing_package_details:[],listing_price_components:[],
  public_transport_locations:[],public_activity_types:[
   {slug:'snorkelling',name:'Snorkelling',description:'Snorkelling activity',listing_categories:['excursion','snorkelling'],sort_order:1},
@@ -40,7 +40,8 @@ if(fixture==='rooms'){
 if(fixture==='transport'){
  rows.listings=[{id:'route-a',business_id:verified.id,title:'Test transfer',category:'transfer',status:'published',currency:'USD'}];
  rows.listing_schedule_rules=[{id:'rule-a',listing_id:'route-a',start_time:'09:00:00',end_time:'10:00:00',day_of_week:today.getDay(),capacity:15,valid_from:day,is_active:true}];
- rows.availability=[{id:'departure-a',listing_id:'route-a',schedule_rule_id:'rule-a',available_date:day,start_time:'09:00:00',end_time:'10:00:00',sellable_capacity:15,max_capacity:15,remaining_spaces:12,held_spaces:1,booked_spaces:2,stop_sell:false,is_blocked:false}];
+ rows.availability=[{id:'departure-a',listing_id:'route-a',schedule_rule_id:'rule-a',available_date:day,start_time:'09:00:00',end_time:'10:00:00',sellable_capacity:15,max_capacity:15,remaining_spaces:12,held_spaces:1,booked_spaces:2,external_booked_spaces:0,stop_sell:false,is_blocked:false}];
+ rows.booking_enquiries=[{id:'booking-a',business_id:verified.id,availability_id:'departure-a',booking_reference:'VB-TEST',guest_full_name:'Test Visit Baa Guest',guest_count:2,status:'confirmed'}];
  rows.listing_schedule_exceptions=[{listing_id:'route-a',available_date:day,start_time:'09:00:00',note:'Existing note',override_capacity:15,is_cancelled:false}];
 }
 function query(table){const state={filters:[],op:'select',payload:null,count:false};const builder={
@@ -54,8 +55,10 @@ function query(table){const state={filters:[],op:'select',payload:null,count:fal
 const client={
  auth:{getUser:async()=>({data:{user},error:null}),signOut:async()=>({error:null})},from:query,
  rpc:async(name,payload)=>{window.__operatorTestCalls.push({name,payload});
+ if(name==='operator_create_external_transport_booking'){const a=rows.availability[0];if(payload.p_seats>a.remaining_spaces)return {error:{message:'Not enough remaining seats'}};rows.external_transport_bookings.push({id:payload.p_request_id,business_id:verified.id,availability_id:payload.p_departure_id,source:payload.p_source,guest_name:payload.p_guest_name,reference:payload.p_reference,seats:payload.p_seats,status:'active'});a.external_booked_spaces+=payload.p_seats;a.remaining_spaces-=payload.p_seats;return {data:payload.p_request_id,error:null};}
+ if(name==='operator_cancel_external_transport_booking'){const a=rows.availability[0],b=rows.external_transport_bookings.find(r=>r.id===payload.p_booking_id);if(b?.status==='active'){b.status='cancelled';a.external_booked_spaces-=b.seats;a.remaining_spaces+=b.seats;}return {data:true,error:null};}
  if(name==='operator_set_room_calendar_range')return {data:1,error:null};
- if(name==='operator_upsert_schedule_exception'){const a=rows.availability[0];a.sellable_capacity=payload.p_override_capacity;a.remaining_spaces=a.sellable_capacity-a.held_spaces-a.booked_spaces;a.stop_sell=payload.p_is_cancelled;return {data:{},error:null};}
+ if(name==='operator_upsert_schedule_exception'){const a=rows.availability[0];a.sellable_capacity=payload.p_override_capacity;a.remaining_spaces=a.sellable_capacity-a.held_spaces-a.booked_spaces-(a.external_booked_spaces||0);a.stop_sell=payload.p_is_cancelled;return {data:{},error:null};}
  if(name==='operator_delete_schedule_exception')return {data:true,error:null};
  if(name==='operator_set_schedule_rule_state'){rows.listing_schedule_rules[0].is_active=payload.p_active;return {data:{},error:null};}
  if(name==='operator_generate_listing_schedule')return {data:1,error:null};if(name==='operator_accessible_businesses')return {data:businesses,error:null};if(name==='operator_finance_payment_queue')return {data:[],error:null};if(name.includes('analytics'))return {data:{confirmed_bookings:0,confirmed_value_by_currency:{},adr_by_currency:{},listing_views:0},error:null};if(name==='owner_list_business_staff')return {data:[],error:null};return {data:null,error:null};},
@@ -119,6 +122,25 @@ try{
     assert.equal(await p.locator('#calendarMode').inputValue(),'schedule');
     for(const id of ['rangeStart','rangeEnd','priceOverride','sellableQuantity','saveCalendarRange'])assert.equal(await p.locator('#'+id).isVisible(),false,id+' must be absent for transport');
     assert.equal(await p.locator('#scheduleExceptionPanel').count(),0,'there must be one departure editor, not conflicting panels');
+    await p.locator('#calendarTable').getByRole('button',{name:/^Bookings /}).click();
+    const bookingDialog=p.locator('dialog[open]');await bookingDialog.getByText('Test Visit Baa Guest',{exact:true}).waitFor();
+    assert.ok(await bookingDialog.getByText('2 Visit Baa',{exact:false}).count());
+    await bookingDialog.getByLabel('Lead passenger').fill('QA Walk-in Guest');
+    await bookingDialog.getByLabel('Seats',{exact:true}).fill('4');
+    await bookingDialog.getByLabel('Source',{exact:true}).selectOption('walk_in');
+    await bookingDialog.getByLabel('Reference (optional)').fill('WALK-001');
+    await bookingDialog.getByRole('button',{name:'Reserve seats'}).click();
+    await bookingDialog.getByText('QA Walk-in Guest',{exact:true}).waitFor();
+    await bookingDialog.getByText('8 available · 2 Visit Baa · 4 external · 1 held',{exact:true}).waitFor();
+    await p.waitForFunction(()=>document.getElementById('externalToday').textContent==='4');
+    const add=await p.evaluate(()=>window.__operatorTestCalls.find(c=>c.name==='operator_create_external_transport_booking').payload);
+    assert.equal(add.p_seats,4);assert.equal(add.p_departure_id,'departure-a');assert.equal(add.p_reference,'WALK-001');
+    p.once('dialog',d=>d.accept());
+    await bookingDialog.getByRole('button',{name:'Cancel booking'}).click();
+    await bookingDialog.getByText('12 available · 2 Visit Baa · 0 external · 1 held',{exact:true}).waitFor();
+    await p.waitForFunction(()=>document.getElementById('externalToday').textContent==='0');
+    await bookingDialog.getByRole('button',{name:'Done'}).click();
+    console.log('Transport external booking, seat totals, manifest and cancellation workflow passed.');
     await p.locator('#calendarTable button').first().click();
     const modal=p.locator('dialog[open]');await modal.waitFor();
     assert.equal(await modal.getByLabel('Internal note').inputValue(),'Existing note');
