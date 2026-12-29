@@ -14,8 +14,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - name: Verify one authorized test signup
+      - name: Verify one authorized business registration
         env:
           VISIT_BAA_LIVE_QA: 'yes'
-          VISIT_BAA_QA_EMAIL: portgasdikuttey+visitbaa001@gmail.com
+          VISIT_BAA_QA_EMAIL: portgasdikuttey+visitbaa002@gmail.com
         run: node scripts/live-registration-smoke.mjs
