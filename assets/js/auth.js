@@ -3,8 +3,11 @@ import { requireSupabase, siteUrl } from './supabase-client.js';
 export async function currentUser() {
   const client = requireSupabase();
   const { data, error } = await client.auth.getUser();
-  if (error) throw error;
-  return data.user;
+  if (error) {
+    if (error.name === 'AuthSessionMissingError' || error.code === 'session_not_found' || error.message === 'Auth session missing!') return null;
+    throw error;
+  }
+  return data?.user ?? null;
 }
 
 export async function userRoles(userId) {
