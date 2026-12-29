@@ -19,7 +19,7 @@ const sortFilter = document.getElementById('sortFilter');
 const advanced = document.getElementById('advancedFilters');
 const mapContainer = document.getElementById('listingMap');
 const today = new Date().toISOString().slice(0, 10);
-const ISLAND_SERVICE_TABS=[['','All'],['accommodation','Stay'],['excursion','Activities'],['packages','Packages'],['diving','Diving'],['fishing','Fishing'],['transfer','Transport'],['watersports','Watersports'],['food_dining','Food'],['community_experience','Experiences']];
+const ISLAND_SERVICE_TABS=[['','All'],['accommodation','Stay'],['transfer','Transport']];
 
 function control(id) { return document.getElementById(id); }
 function renderIslandServiceTabs(){const host=control('islandServiceTabs');host.hidden=!islandFilter.value;clear(host);if(host.hidden)return;ISLAND_SERVICE_TABS.forEach(([value,label])=>{const button=createElement('button',{className:`service-tab${categoryFilter.value===value?' active':''}`,text:label,attrs:{type:'button'}});button.addEventListener('click',()=>{categoryFilter.value=value;renderFacilityFilters();toggleCategoryFields();renderIslandServiceTabs();loadResults();});host.append(button);});}
@@ -67,7 +67,7 @@ function toggleCategoryFields() {
   document.querySelector('label[for="adultsFilter"]').textContent = accommodation ? 'Adults' : (transfer ? 'Passengers' : 'Guests');
   document.querySelector('label[for="dateFilter"]').textContent = transfer ? 'Travel date' : 'Activity date';
   if (!accommodation) { control('childrenFilter').value = '0'; control('roomsFilter').value = '1'; }
-  control('listingTypeFilter').hidden=!['','excursion','packages'].includes(categoryFilter.value);
+  control('listingTypeFilter').hidden=true; control('activityFilter').hidden=true; control('listingTypeFilter').value=''; control('activityFilter').value='';
 }
 
 async function loadActivityCatalog(){
@@ -156,7 +156,7 @@ async function eligibleListingIds(search) {
 }
 
 function buildListingQuery(search, eligibleIds, { includePickup = true } = {}) {
-  let query = requirePublicSupabase().from('public_listings').select('*', { count: 'exact' });
+  let query = requirePublicSupabase().from('public_listings').select('*', { count: 'exact' }).in('category',['accommodation','transfer']);
   if (search.island) query = includePickup ? query.or(`island.eq.${search.island},pickup_location_names.cs.{"${search.island}"}`) : query.eq('island',search.island);
   if(search.category==='packages')query=query.eq('listing_kind','excursion_package');
   else if (search.category) query = query.eq('category', search.category);
