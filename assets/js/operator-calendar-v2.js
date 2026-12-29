@@ -19,6 +19,8 @@ function selectedRate(){return state.ratePlans.find((item)=>item.id===ratePlanSe
 function n(id){const raw=document.getElementById(id).value;return raw===''?null:Number(raw);}
 
 async function loadBusiness(){
+  if(state.business?.category==='speedboat_transfer')calendarMode.value='schedule';
+  else if(state.business?.category==='guesthouse_hotel')calendarMode.value='accommodation';
   if(!state.business){state.listings=[];renderSelectors();renderCalendar();return;}
   setPageMessage(message,'Loading calendar…','loading');
   const {data,error}=await state.client.from('listings').select('id,title,category,status,is_active,currency,price,max_capacity').eq('business_id',state.business.id).order('title');
