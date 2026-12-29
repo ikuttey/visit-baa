@@ -17,5 +17,5 @@ jobs:
       - name: Verify one authorized business registration
         env:
           VISIT_BAA_LIVE_QA: 'yes'
-          VISIT_BAA_QA_EMAIL: portgasdikuttey+visitbaa003@gmail.com
+          VISIT_BAA_QA_EMAIL: portgasdikuttey+visitbaa004@gmail.com
         run: node scripts/live-registration-smoke.mjs
