@@ -152,7 +152,7 @@ function renderActions(){
   if(canReservations()){
     if(i.status==='new'){
       if(needsQuote(i))box.append(actionButton('Confirm price',openQuotePanel,'aqua'));
-      else box.append(actionButton('Accept & hold inventory',()=>changeStatus('accepted'),'aqua'));
+      else box.append(actionButton('Accept booking',()=>changeStatus('accepted'),'aqua'));
       box.append(actionButton('Request changes',()=>changeStatus('changes_requested')),actionButton('Decline',()=>changeStatus('declined'),'danger'));
     }
     if(i.status==='changes_requested'){
@@ -169,7 +169,8 @@ function renderActions(){
 async function changeStatus(status){
   if(!canReservations())return;
   if(status==='accepted'&&needsQuote())return openQuotePanel();
-  const response=status==='changes_requested'?prompt('What should the guest change?',''):(['declined','cancelled'].includes(status)?prompt('Optional reason:',''):null);if(response===null&&status==='changes_requested')return;
+  if(['declined','cancelled'].includes(status)&&!confirm(status==='cancelled'?'Cancel this booking?':'Decline this request?'))return;
+  const response=status==='changes_requested'?prompt('What should the guest change?',''):(['declined','cancelled'].includes(status)?prompt('Optional reason:',''):null);if(response===null&&['changes_requested','declined','cancelled'].includes(status))return;
   try{setPageMessage(drawerMessage,'Updating reservation…','loading');const {data,error}=await state.client.rpc('operator_update_booking',{p_enquiry_id:state.selected.id,p_status:status,p_response:response||null});if(error)throw error;state.selected={...state.selected,...data};const idx=state.items.findIndex((x)=>x.id===state.selected.id);if(idx>=0)state.items[idx]=state.selected;renderSummary();renderQuotePanel();renderActions();applyPermissionUi();if(canMessages())await loadHistory();await loadMetrics();renderList();setPageMessage(drawerMessage,status==='accepted'?'Accepted. Inventory is held until confirmation or hold expiry.':'Reservation updated.','success');}catch(error){setPageMessage(drawerMessage,error.message,'error');}
 }
 
