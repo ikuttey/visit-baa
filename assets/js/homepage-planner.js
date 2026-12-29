@@ -10,7 +10,7 @@ function setupHomepageControls() {
 
   const dialog = document.createElement('dialog');
   dialog.id = 'whenDialog'; dialog.className = 'when-dialog';
-  dialog.insertAdjacentHTML('beforeend', `<form method="dialog"><div class="when-head"><strong>When are you visiting?</strong><button id="closeWhenDialog" type="button" aria-label="Close">×</button></div><div class="when-tabs" role="tablist"><button type="button" data-when-mode="stay">Stay</button><button type="button" data-when-mode="activity">Activity</button><button type="button" data-when-mode="transfer">Transfer</button></div><div id="heroRangeFields" class="when-fields"><label>Check-in<input id="heroCheckin" type="date" required></label><label>Check-out<input id="heroCheckout" type="date" required></label></div><div id="heroSingleFields" class="when-fields" hidden><label>Travel date<input id="heroSingleDate" type="date" required></label></div><button id="applyWhen" class="routebtn" type="button">Apply dates</button></form>`);
+  dialog.insertAdjacentHTML('beforeend', `<form method="dialog"><div class="when-head"><strong>When are you visiting?</strong><button id="closeWhenDialog" type="button" aria-label="Close">×</button></div><div class="when-tabs" role="tablist"><button type="button" data-when-mode="stay">Stay</button><button type="button" data-when-mode="transfer">Travel</button></div><div id="heroRangeFields" class="when-fields"><label>Check-in<input id="heroCheckin" type="date" required></label><label>Check-out<input id="heroCheckout" type="date" required></label></div><div id="heroSingleFields" class="when-fields" hidden><label>Travel date<input id="heroSingleDate" type="date" required></label></div><button id="applyWhen" class="routebtn" type="button">Apply dates</button></form>`);
   document.body.append(dialog);
 
   const routeForm = document.getElementById('routeForm');
@@ -134,7 +134,7 @@ document.getElementById('routeForm').addEventListener('submit', async (event) =>
   results.replaceChildren();
   try {
     await ensureRouteNetwork();
-    const search = { from:document.getElementById('routeFrom').value, to:document.getElementById('routeTo').value, date:document.getElementById('routeDate').value, adults:2 };
+    const search = { from:document.getElementById('routeFrom').value, to:document.getElementById('routeTo').value, date:document.getElementById('routeDate').value, adults:Number(document.getElementById('travelerSelect').value)||1 };
     if (!search.from || !search.to || !search.date) throw new Error('Choose a real origin, destination, and travel date.');
     if (search.from === search.to) throw new Error('Origin and destination must be different.');
     status.textContent = 'Checking schedules, direction, capacity, and connections…';
@@ -148,7 +148,7 @@ document.getElementById('routeForm').addEventListener('submit', async (event) =>
       const detail = document.createElement('span'); detail.textContent = stops;
       const meta = document.createElement('small');
       option.legs.forEach((leg, legIndex) => { if (legIndex) meta.append(' + '); const link=document.createElement('a'); link.href=`listing.html?id=${encodeURIComponent(leg.listing_id)}`; link.textContent=leg.title; meta.append(link); });
-      meta.append(` · ${new Intl.NumberFormat('en',{style:'currency',currency:option.currency}).format(option.total_price)} for 2 adults`);
+      meta.append(` · ${new Intl.NumberFormat('en',{style:'currency',currency:option.currency}).format(option.total_price)} for ${search.adults} passenger${search.adults===1?'':'s'}`);
       article.append(heading, detail, meta);
       results.append(article);
     });
