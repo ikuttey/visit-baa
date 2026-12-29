@@ -182,7 +182,7 @@ async function init() {
     state.availability = availability || [];
     const ids = [...new Set(state.availability.map((slot) => slot.listing_id))];
     if (ids.length) {
-      const { data: listings, error: listingError } = await client.from('public_listings').select('id,title,island,business_name').in('id', ids);
+      const { data: listings, error: listingError } = await client.from('public_listings').select('id,title,island,business_name').eq('category','transfer').in('id', ids);
       if (listingError) throw listingError;
       state.listings = new Map((listings || []).map((listing) => [listing.id, listing]));
     }
