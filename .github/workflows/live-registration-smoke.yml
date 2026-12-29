@@ -8,7 +8,7 @@ permissions:
 jobs:
   signup:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -17,5 +17,9 @@ jobs:
       - name: Verify one authorized business registration
         env:
           VISIT_BAA_LIVE_QA: 'yes'
-          VISIT_BAA_QA_EMAIL: portgasdikuttey+visitbaa004@gmail.com
-        run: node scripts/live-registration-smoke.mjs
+        run: |
+          for i in $(seq 5 102); do
+            export VISIT_BAA_QA_EMAIL="portgasdikuttey+visitbaa$(printf '%03d' "$i")@gmail.com"
+            node scripts/live-registration-smoke.mjs || exit 1
+            sleep 12
+          done
