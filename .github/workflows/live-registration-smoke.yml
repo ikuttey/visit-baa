@@ -1,0 +1,21 @@
+name: Live registration smoke
+on:
+  push:
+    paths:
+      - '.github/workflows/live-registration-smoke.yml'
+permissions:
+  contents: read
+jobs:
+  signup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Verify one authorized test signup
+        env:
+          VISIT_BAA_LIVE_QA: 'yes'
+          VISIT_BAA_QA_EMAIL: portgasdikuttey+visitbaa001@gmail.com
+        run: node scripts/live-registration-smoke.mjs
