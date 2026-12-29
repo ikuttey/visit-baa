@@ -77,8 +77,8 @@ async function loadActivityCatalog(){
 function hydrateFromUrl() {
   const params = new URLSearchParams(location.search);
   islandFilter.value = params.get('island') || '';
-  categoryFilter.value = params.get('category') || '';
-  control('searchFilter').value=params.get('query')||'';control('listingTypeFilter').value=params.get('listingType')||'';control('activityFilter').value=params.get('activity')||'';
+  categoryFilter.value = ['accommodation','transfer'].includes(params.get('category')) ? params.get('category') : '';
+  control('searchFilter').value=params.get('query')||'';control('listingTypeFilter').value='';control('activityFilter').value='';
   sortFilter.value = params.get('sort') || 'recommended';
   control('checkinFilter').value = params.get('checkin') || '';
   control('checkoutFilter').value = params.get('checkout') || '';
