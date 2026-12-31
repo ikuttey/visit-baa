@@ -53,7 +53,8 @@
               </div>
               <div class="field">
                 <label for="phone">Phone or WhatsApp</label
-                ><input id="phone" autocomplete="tel" maxlength="80" />
+                ><input id="phone" type="tel" autocomplete="tel" maxlength="80" required aria-describedby="phoneHelp" />
+                <p id="phoneHelp" class="help">Required for booking requests. Include your country code if applicable.</p>
               </div>
               <div class="field">
                 <label for="email">Email</label

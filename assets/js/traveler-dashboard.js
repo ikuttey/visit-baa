@@ -1,18 +1,43 @@
+import { readTravelerProfile, saveTravelerProfile } from './traveler-profile.js';
 import { logout, requireTraveler } from './auth.js';
 import { requirePublicSupabase, requireSupabase, showConfigurationNotice } from './supabase-client.js';
 import { bindTabs, clear, createElement, emptyState, formatDate, formatMoney, setBusy, setMessage, statusBadge, statusLabel } from './ui.js';
 
-const state={user:null,bookings:[],saved:[],trips:[],tripItems:[],listings:new Map(),reviews:[],payments:[]};
+const state={user:null,profile:null,bookings:[],saved:[],trips:[],tripItems:[],listings:new Map(),reviews:[],payments:[]};
 const message=document.getElementById('travelerMessage');
 const paymentDialog=document.getElementById('paymentReferenceDialog');
 const paymentForm=document.getElementById('paymentReferenceForm');
+const profileForm=document.getElementById('travelerProfileForm');
+const profileMessage=document.getElementById('travelerProfileMessage');
+const profileButton=profileForm.querySelector('button[type="submit"]');
 bindTabs();
+profileForm.addEventListener('submit',async event=>{
+  event.preventDefault();
+  if(!state.user||!state.profile)return;
+  setBusy(profileButton,true,'Saving…');
+  try{
+    state.profile=await saveTravelerProfile(requireSupabase(),state.user.id,{fullName:document.getElementById('travelerFullName').value,phone:document.getElementById('travelerPhone').value});
+    document.getElementById('travelerFullName').value=state.profile.full_name;
+    document.getElementById('travelerPhone').value=state.profile.phone;
+    setMessage(profileMessage,'Profile saved.','success');
+  }catch(error){setMessage(profileMessage,error.message,'error');}
+  finally{setBusy(profileButton,false);}
+});
+async function loadProfile(){
+  try{
+    state.profile=await readTravelerProfile(requireSupabase(),state.user.id);
+    document.getElementById('travelerFullName').value=state.profile.full_name||'';
+    document.getElementById('travelerPhone').value=state.profile.phone||'';
+    profileButton.disabled=false;
+    if(!state.profile.phone)setMessage(profileMessage,'Add your phone or WhatsApp number before requesting bookings.','warning');
+  }catch(error){setMessage(profileMessage,error.message||'Could not load your profile.','error');}
+}
 document.getElementById('logoutButton').addEventListener('click',()=>logout().catch((error)=>setMessage(message,error.message,'error')));
 document.getElementById('closePaymentReference').addEventListener('click',()=>paymentDialog.close());
 paymentForm.addEventListener('submit',submitPaymentReference);
 
 async function optional(query){const result=await query;if(result.error&&['PGRST204','PGRST205','42P01','42703'].some((code)=>result.error.code===code))return {data:[]};return result;}
-async function init(){if(showConfigurationNotice(document.getElementById('configMessage')))return;try{state.user=await requireTraveler();await load();}catch(error){if(!error.message.includes('required'))setMessage(message,error.message,'error');}}
+async function init(){if(showConfigurationNotice(document.getElementById('configMessage')))return;try{state.user=await requireTraveler();await Promise.all([loadProfile(),load()]);}catch(error){if(!error.message.includes('required'))setMessage(message,error.message,'error');}}
 
 async function load(){
   setMessage(message,'Loading My Baa Trip…','loading');const client=requireSupabase();
@@ -78,6 +103,6 @@ function renderTrips(){
   });
 }
 async function removeTripItem(item){if(!window.confirm('Remove this unrequested service from the draft?'))return;let query=requireSupabase().from('trip_items').delete().eq('id',item.id);if(item.booking_status!==undefined)query=query.eq('booking_status','not_requested');const result=await query;if(result.error)throw result.error;await load();}
-async function requestTrip(trip,button){if(button.dataset.ready!=='true'){button.dataset.ready='true';button.textContent='Send booking requests';setMessage(message,'You are about to send booking requests to multiple operators. Each operator will confirm their service separately. Review the trip, then choose Send booking requests.','warning');return;}if(!window.confirm('Send the separate operator booking requests now? Current price, availability, capacity, schedule and payment policy will be checked again.'))return;setBusy(button,true,'Revalidating…');const storageKey=`baa_request_key_${trip.id}`;const requestKey=localStorage.getItem(storageKey)||crypto.randomUUID();localStorage.setItem(storageKey,requestKey);try{const {data,error}=await requireSupabase().rpc('request_trip_bookings',{p_trip_id:trip.id,p_idempotency_key:requestKey});if(error)throw error;localStorage.removeItem(storageKey);await load();setMessage(message,`${data?.length||0} operator booking request(s) sent. No service is confirmed until its operator accepts and confirms it.`,'success');}finally{setBusy(button,false);}}
+async function requestTrip(trip,button){if(state.profile&&!state.profile.phone?.trim()){document.querySelector('[data-tab="profile"]').click();setMessage(profileMessage,'Add your phone or WhatsApp number, then return to My Baa Trip.','warning');return;}if(button.dataset.ready!=='true'){button.dataset.ready='true';button.textContent='Send booking requests';setMessage(message,'You are about to send booking requests to multiple operators. Each operator will confirm their service separately. Review the trip, then choose Send booking requests.','warning');return;}if(!window.confirm('Send the separate operator booking requests now? Current price, availability, capacity, schedule and payment policy will be checked again.'))return;setBusy(button,true,'Revalidating…');const storageKey=`baa_request_key_${trip.id}`;const requestKey=localStorage.getItem(storageKey)||crypto.randomUUID();localStorage.setItem(storageKey,requestKey);try{const {data,error}=await requireSupabase().rpc('request_trip_bookings',{p_trip_id:trip.id,p_idempotency_key:requestKey});if(error)throw error;localStorage.removeItem(storageKey);await load();setMessage(message,`${data?.length||0} operator booking request(s) sent. No service is confirmed until its operator accepts and confirms it.`,'success');}finally{setBusy(button,false);}}
 
 init();

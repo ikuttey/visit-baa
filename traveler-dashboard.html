@@ -47,6 +47,7 @@
           <button class="tab active" type="button" data-tab="bookings">My bookings</button>
           <button class="tab" type="button" data-tab="saved">Saved</button>
           <button class="tab" type="button" data-tab="trip">My Baa Trip</button>
+          <button class="tab" type="button" data-tab="profile">My profile</button>
         </div>
         <section class="tab-panel" data-tab-panel="bookings">
           <div class="panel">
@@ -85,6 +86,17 @@
               </div>
             </div>
             <div id="travelerTrips"></div>
+          </div>
+        </section>
+        <section class="tab-panel" data-tab-panel="profile" hidden>
+          <div class="panel">
+            <div class="panel-head"><div><h2>My profile</h2><p>Keep your contact details current for booking requests.</p></div></div>
+            <div id="travelerProfileMessage" role="status" aria-live="polite" hidden></div>
+            <form id="travelerProfileForm" class="form-grid">
+              <div class="field"><label for="travelerFullName">Full name</label><input id="travelerFullName" autocomplete="name" required minlength="2" maxlength="120" /></div>
+              <div class="field"><label for="travelerPhone">Phone or WhatsApp</label><input id="travelerPhone" type="tel" autocomplete="tel" required maxlength="80" aria-describedby="travelerPhoneHelp" /><p class="help" id="travelerPhoneHelp">Include your country code if applicable.</p></div>
+              <div class="form-actions full"><button type="submit" class="button aqua" disabled>Save profile</button></div>
+            </form>
           </div>
         </section>
       </main>
