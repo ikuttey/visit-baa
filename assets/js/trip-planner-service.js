@@ -22,7 +22,31 @@ export async function loadPlannerData(){
   return{listings,rooms,ratePlans,transferRoutes,policyMap:new Map(policies.map((policy)=>[policy.listing_id,policy])),locations:destinationLocations,islands,activityTypes:normalizeActivityTypes(activityRows)};
 }
 
-export function activityChoices(data){return(data.activityTypes||normalizeActivityTypes()).map((item)=>({value:item.slug,label:item.name}));}
+// The catalogue describes possible activities, not currently bookable services.
+function isActivityListing(listing){return !['accommodation','transfer'].includes(listing.category);}
+function operatesOn(listing,date){return !date||!Array.isArray(listing.operating_days)||listing.operating_days.map(Number).includes(new Date(date+'T12:00:00Z').getUTCDay());}
+function reachableActivity(data,listing,island,date,input){
+  if(!island||normalizePlace(listing.island)===normalizePlace(island))return true;
+  if(!date)return false;
+  const party={date,adults:input.adults||1,children:input.children||0};
+  return Boolean(findRoutes(data.transferRoutes||[],{...party,from:island,to:listing.island}).length&&findRoutes(data.transferRoutes||[],{...party,from:listing.island,to:island}).length);
+}
+function eligibleActivityListing(data,listing,input={}){
+  if(!isActivityListing(listing)||!listing.island)return false;
+  const party=Number(input.adults||1)+Number(input.children||0);
+  if(listing.listing_kind==='excursion_package'&&((listing.package_minimum_guests&&party<Number(listing.package_minimum_guests))||(listing.package_maximum_guests&&party>Number(listing.package_maximum_guests))))return false;
+  const dates=input.startDate&&input.endDate?datesInStay(input.startDate,input.endDate):[null];
+  const islands=input.islands?.length?input.islands:[null];
+  return islands.some(island=>dates.some(date=>operatesOn(listing,date)&&reachableActivity(data,listing,island,date,input)));
+}
+export function activityChoices(data,input={}){
+  const listings=(data.listings||[]).filter(listing=>eligibleActivityListing(data,listing,input));
+  return (data.activityTypes||normalizeActivityTypes()).flatMap(type=>{
+    const individual=listings.some(listing=>individualActivityMatch(listing,type));
+    const packages=listings.some(listing=>listing.listing_kind==='excursion_package'&&(listing.activity_type_slugs||[]).includes(type.slug));
+    return individual||packages?[{value:type.slug,label:type.name,detail:individual?'Published service · availability may require confirmation':'Offered in a published package'}]:[];
+  });
+}
 function activityTypeFor(data,slug){return(data.activityTypes||normalizeActivityTypes()).find((item)=>item.slug===slug)||{slug,name:ACTIVITY_LABELS[slug]||slug,listing_categories:[],match_terms:[],requires_term_match:true};}
 export function recommendedActivityIsland(data,input,slug){
   const activityType=activityTypeFor(data,slug);const islands=input.islands||[];const matches=[];
@@ -50,12 +74,12 @@ function accommodationCandidates(data,input,availability,island,checkin,checkout
   const eligible=candidates.filter((item)=>item.hardMatch!==false);return eligible.sort((a,b)=>(b.preferenceScore||b.score||0)-(a.preferenceScore||a.score||0)||lowestKnownPriceFirst(a,b));
 }
 
-function individualActivityMatch(listing,activityType){return listing.listing_kind!=='excursion_package'&&listing.category!=='transfer'&&listingMatchesActivityType(listing,activityType);}
+function individualActivityMatch(listing,activityType){return listing.listing_kind!=='excursion_package'&&isActivityListing(listing)&&listingMatchesActivityType(listing,activityType);}
 function activityCandidates(data,input,availability,island,startDate,endDate,activityType){
   const people=input.adults+input.children;const dates=new Set(datesInStay(startDate,endDate));const slots=capacityMap(availability.generic);const candidates=[];
   data.listings.filter((listing)=>individualActivityMatch(listing,activityType)).forEach((listing)=>{
-    const local=normalizePlace(listing.island)===normalizePlace(island);const matches=[...slots.values()].filter((slot)=>slot.listing_id===listing.id&&dates.has(slot.available_date)&&Number(slot.remaining_spaces)>=people);
-    const create=(slot)=>{const date=slot?.available_date||startDate;const calculated=listingPrice(listing,input,{stayDate:date});let requiredTransferItems=[];let requiredTransferPrice=0;
+    const local=normalizePlace(listing.island)===normalizePlace(island);const matches=[...slots.values()].filter((slot)=>slot.listing_id===listing.id&&dates.has(slot.available_date)&&operatesOn(listing,slot.available_date)&&Number(slot.remaining_spaces)>=people);
+    const create=(slot)=>{const date=slot?.available_date||[...dates].find(day=>operatesOn(listing,day)&&reachableActivity(data,listing,island,day,input));if(!date)return;const calculated=listingPrice(listing,input,{stayDate:date});let requiredTransferItems=[];let requiredTransferPrice=0;
       if(!local){const outbound=transferCandidates(data,input,island,listing.island,date)[0];const inbound=transferCandidates(data,input,listing.island,island,date)[0];if(!outbound||!inbound)return;requiredTransferItems=[...outbound.items,...inbound.items];requiredTransferPrice=outbound.price+inbound.price;}
       const request=!slot||calculated.price==null;const item=baseItem(listing,{...input,data},{itemKind:'activity',activityTypeSlug:activityType.slug,date,time:slot?.start_time||listing.start_time?.slice(0,5)||null,availabilityId:request?null:slot.id,adults:input.adults,children:input.children,rooms:1,price:calculated.price,serviceRequiredPrice:calculated.price,priceBreakdown:calculated.breakdown,requiredTransferItems,requiredTransferPrice,transportRequired:!local,stayIsland:island,locationPriority:local?0:1,priceMath:calculated.priceMath,availabilityMode:request?'request':'live',availability:request?(calculated.price==null?'Availability and price confirmation required':'Estimated price · availability confirmation required'):`${slot.remaining_spaces} spaces`,detail:`${activityType.name}${slot?.start_time?` · ${slot.start_time.slice(0,5)}`:''}${local?'':` · operates from ${listing.island}`}`,priceNote:!local?`Published outbound and return routes from ${island} are required and included in the complete comparison.`:request?'Published deterministic price shown; final availability requires operator confirmation.':null});candidates.push(item);};
     if(matches.length)matches.forEach(create);else create(null);
@@ -128,8 +152,11 @@ function explanationForSegment(segment){
   return{title:`Why I chose ${item.businessName||item.title}`,reason,total:known?chosen.price:null,currency:chosen.currency,alternatives};
 }
 
+function packageCovers(segment,item){
+  return segment.kind==='activity'&&!segment.candidates.length&&item.itemKind==='package'&&normalizePlace(item.stayIsland||item.island)===normalizePlace(segment.island)&&(item.matchedActivitySlugs||[]).includes(segment.activityTypeSlug)&&(segment.activityQuantity===1||item.date===segment.plannedDate);
+}
 export function recalculateJourney(journey){
-  const items=journey.segments.flatMap((segment)=>segment.selected==null?[]:(segment.candidates[segment.selected]?.items||[]));journey.selectedItems=items;journey.gaps=journey.segments.filter((segment)=>segment.required&&(segment.selected==null||!segment.candidates.length)).map((segment)=>segment.gapMessage||segment.title);journey.complete=!journey.gaps.length;journey.confirmationRequired=items.filter((item)=>item.availabilityMode==='request').length;journey.pendingPriceItems=items.filter((item)=>!Number.isFinite(item.price)).length;journey.missingPriceItems=journey.segments.filter((segment)=>segment.required&&!segment.candidates.length).length;journey.totals=items.reduce((map,item)=>{if(Number.isFinite(item.price))map.set(item.currency,(map.get(item.currency)||0)+item.price);return map;},new Map());
+  const items=journey.segments.flatMap((segment)=>segment.selected==null?[]:(segment.candidates[segment.selected]?.items||[]));journey.selectedItems=items;journey.segments.forEach(segment=>{segment.coveredByPackage=Boolean(journey.autoSelectPackageOnly&&items.some(item=>packageCovers(segment,item)));});journey.gaps=journey.segments.filter((segment)=>segment.required&&!segment.coveredByPackage&&(segment.selected==null||!segment.candidates.length)).map((segment)=>segment.gapMessage||segment.title);journey.complete=!journey.gaps.length;journey.confirmationRequired=items.filter((item)=>item.availabilityMode==='request').length;journey.pendingPriceItems=items.filter((item)=>!Number.isFinite(item.price)).length;journey.missingPriceItems=journey.segments.filter((segment)=>segment.required&&!segment.coveredByPackage&&!segment.candidates.length).length;journey.totals=items.reduce((map,item)=>{if(Number.isFinite(item.price))map.set(item.currency,(map.get(item.currency)||0)+item.price);return map;},new Map());
   journey.segments.forEach((segment)=>{segment.explanation=explanationForSegment(segment);});const providers=new Set(items.map((item)=>item.businessId||item.businessName).filter(Boolean));journey.tripExplanation=journey.segments.filter((segment)=>segment.explanation).map((segment)=>({title:segment.candidates[segment.selected]?.items[0]?.title||segment.title,provider:segment.candidates[segment.selected]?.items[0]?.businessName,reason:segment.explanation.reason}));journey.providerExplanation=providers.size>1?`This plan uses ${providers.size} providers because each requirement was compared independently across all eligible published businesses.`:`This plan uses one provider because it remains the strongest structured match across the selected services.`;return journey;
 }
 
@@ -147,7 +174,12 @@ export function searchTripJourney(data,input,availability){
     const frequency=['days','trips','times'].includes(configured.unit)?configured.unit:'days';
     const quantity=Math.max(1,Math.min(window.nights,Number(configured.quantity??configured.days)||1));
     const activityType=activityTypeFor(data,slug);
-    plannedActivityDates(data,input,availability,plannedIsland,window.arrivalDate,window.checkout,activityType,quantity).forEach((plannedDate,occurrenceIndex)=>{
+    const plannedDates=plannedActivityDates(data,input,availability,plannedIsland,window.arrivalDate,window.checkout,activityType,quantity);
+    if(input.autoSelectPackageOnly&&quantity===1&&!activityCandidates(data,input,availability,plannedIsland,plannedDates[0],addDays(plannedDates[0],1),activityType).length){
+      const match=datesInStay(window.arrivalDate,window.checkout).find(date=>activityCandidates(data,input,availability,plannedIsland,date,addDays(date,1),activityType).length);
+      if(match)plannedDates[0]=match;
+    }
+    plannedDates.forEach((plannedDate,occurrenceIndex)=>{
       const activities=activityCandidates(data,input,availability,plannedIsland,plannedDate,addDays(plannedDate,1),activityType);
       const singular=frequency==='days'?'Day':frequency==='trips'?'Trip':'Time';
       const occurrenceLabel=quantity>1?`${singular} ${occurrenceIndex+1} of ${quantity}`:`1 ${singular.toLowerCase()}`;
@@ -158,8 +190,19 @@ export function searchTripJourney(data,input,availability){
     });
   });
   applyRecommendationMode(segments,input.recommendationMode||'best_value');
-  return recalculateJourney({segments,gaps,nights:totalNights,recommendationMode:input.recommendationMode||'best_value'});
+  if(input.autoSelectPackageOnly){
+    // Select a package only when no standalone listing can satisfy a requested activity.
+    // Prefer packages covering the most unmet choices, and never charge one package twice.
+    const unmet=segments.filter(segment=>segment.kind==='activity'&&!segment.candidates.length);
+    for(const segment of segments.filter(segment=>segment.kind==='package')){
+      const item=segment.candidates[0]?.items[0];
+      if(!item)continue;
+      const matches=unmet.filter(requirement=>!requirement.coveredByPackage&&packageCovers(requirement,item));
+      if(matches.length){segment.selected=0;matches.forEach(requirement=>{requirement.coveredByPackage=true;});}
+    }
+  }
+  return recalculateJourney({segments,gaps,nights:totalNights,autoSelectPackageOnly:Boolean(input.autoSelectPackageOnly),recommendationMode:input.recommendationMode||'best_value'});
 }
 
-export function plannerDraftPayload(input,journey){return{trip:{name:'My Baa Trip',start_date:input.startDate,end_date:input.endDate,status:'draft',planner_answers:input,pickup_point:null,dropoff_point:null,adult_count:input.adults,child_count:input.children,rooms_requested:input.rooms,budget_amount:input.budget||null,budget_currency:'USD',draft_total:journey.totals.get('USD')??null,missing_services:journey.gaps},items:journey.selectedItems.map((item,index)=>({listing_id:item.listingId,item_kind:item.itemKind,planned_date:item.date||null,planned_end_date:item.endDate||null,planned_time:item.time||null,availability_id:item.availabilityId||null,room_id:item.roomId||null,rate_plan_id:item.ratePlanId||null,adult_count:item.adults,child_count:item.children,rooms_requested:item.rooms,pickup_point:item.pickupPoint||null,dropoff_point:item.dropoffPoint||null,selected:true,draft_subtotal:Number.isFinite(item.price)?item.price:null,quote_currency:item.currency,price_unit:item.priceUnit,deposit_percentage:item.depositPercentage,availability_mode:item.availabilityMode,selected_price_component_ids:[],price_snapshot:item.priceBreakdown?{version:1,listing_id:item.listingId,provider_business_id:item.businessId,currency:item.currency,lines:item.priceBreakdown.lines.map((line)=>({component_id:line.id==='main'?null:line.id,name:line.name,status:line.status,operator_price:line.rate,unit:line.unit,quantity:line.quantity,calculated_amount:line.amount,selected:line.selected})),required_total:item.priceBreakdown.requiredTotal,selected_optional_total:0,final_total:item.priceBreakdown.requiredTotal,price_pending:item.priceBreakdown.pending}:null,booking_status:'not_requested',payment_status:item.availabilityMode==='request'?'not_required':item.depositPercentage?'unpaid':'not_required',sort_order:index,note:[item.detail,item.priceMath,item.priceNote].filter(Boolean).join(' — ').slice(0,1000)||null})),requirements:journey.segments.filter((segment)=>segment.required&&!segment.candidates.length).map((segment,index)=>({requirement_kind:segment.kind,label:segment.gapMessage,island_name:segment.island||segment.title.split(' in ').at(-1),origin_name:segment.kind==='transfer'?input.islands[Number(segment.id.split('-')[1])]:null,destination_name:segment.kind==='transfer'?input.islands[Number(segment.id.split('-')[1])+1]:null,planned_date:segment.plannedDate||null,activity_type_slug:segment.activityTypeSlug||null,status:'unmet',sort_order:index}))};}
+export function plannerDraftPayload(input,journey){return{trip:{name:'My Baa Trip',start_date:input.startDate,end_date:input.endDate,status:'draft',planner_answers:input,pickup_point:null,dropoff_point:null,adult_count:input.adults,child_count:input.children,rooms_requested:input.rooms,budget_amount:input.budget||null,budget_currency:'USD',draft_total:journey.totals.get('USD')??null,missing_services:journey.gaps},items:journey.selectedItems.map((item,index)=>({listing_id:item.listingId,item_kind:item.itemKind,planned_date:item.date||null,planned_end_date:item.endDate||null,planned_time:item.time||null,availability_id:item.availabilityId||null,room_id:item.roomId||null,rate_plan_id:item.ratePlanId||null,adult_count:item.adults,child_count:item.children,rooms_requested:item.rooms,pickup_point:item.pickupPoint||null,dropoff_point:item.dropoffPoint||null,selected:true,draft_subtotal:Number.isFinite(item.price)?item.price:null,quote_currency:item.currency,price_unit:item.priceUnit,deposit_percentage:item.depositPercentage,availability_mode:item.availabilityMode,selected_price_component_ids:[],price_snapshot:item.priceBreakdown?{version:1,listing_id:item.listingId,provider_business_id:item.businessId,currency:item.currency,lines:item.priceBreakdown.lines.map((line)=>({component_id:line.id==='main'?null:line.id,name:line.name,status:line.status,operator_price:line.rate,unit:line.unit,quantity:line.quantity,calculated_amount:line.amount,selected:line.selected})),required_total:item.priceBreakdown.requiredTotal,selected_optional_total:0,final_total:item.priceBreakdown.requiredTotal,price_pending:item.priceBreakdown.pending}:null,booking_status:'not_requested',payment_status:item.availabilityMode==='request'?'not_required':item.depositPercentage?'unpaid':'not_required',sort_order:index,note:[item.detail,item.priceMath,item.priceNote].filter(Boolean).join(' — ').slice(0,1000)||null})),requirements:journey.segments.filter((segment)=>segment.required&&!segment.coveredByPackage&&!segment.candidates.length).map((segment,index)=>({requirement_kind:segment.kind,label:segment.gapMessage,island_name:segment.island||segment.title.split(' in ').at(-1),origin_name:segment.kind==='transfer'?input.islands[Number(segment.id.split('-')[1])]:null,destination_name:segment.kind==='transfer'?input.islands[Number(segment.id.split('-')[1])+1]:null,planned_date:segment.plannedDate||null,activity_type_slug:segment.activityTypeSlug||null,status:'unmet',sort_order:index}))};}
 

@@ -89,6 +89,7 @@ export function normalizeSimpleAnswers(saved={}){
     ...saved,
     islands:island?[island]:[],
     activities:Array.isArray(saved.activities)?saved.activities:[],
+    autoSelectPackageOnly:true,
     adults:Math.max(1,Number(saved.adults)||2),
     children:Math.max(0,Number(saved.children)||0),
     rooms:Math.max(1,Number(saved.rooms)||1),

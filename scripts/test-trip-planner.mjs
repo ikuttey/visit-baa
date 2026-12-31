@@ -17,7 +17,7 @@ const testableSource=serviceSource
   .replace("import { DEFAULT_ACTIVITY_TYPES, listingMatchesActivityType, normalizeActivityTypes } from './planner-catalogs.js';","const {DEFAULT_ACTIVITY_TYPES,listingMatchesActivityType,normalizeActivityTypes}=globalThis.__tripPlannerTestDependencies;")
   .replace("import { calculateListingPrice, effectiveRoomNightlyPrice, calculatePromotionDiscount } from './pricing.js';","const {calculateListingPrice,effectiveRoomNightlyPrice,calculatePromotionDiscount}=globalThis.__tripPlannerTestDependencies;")
   .replace("import { preferenceMatch, roomComfortClass, stayLocationClass } from './manta-preferences.js';","const {preferenceMatch,roomComfortClass,stayLocationClass}=globalThis.__tripPlannerTestDependencies;");
-const {plannerDraftPayload,recalculateJourney,recommendedActivityIsland,searchTripJourney}=await import(`data:text/javascript;base64,${Buffer.from(testableSource).toString('base64')}`);
+const {activityChoices,plannerDraftPayload,recalculateJourney,recommendedActivityIsland,searchTripJourney}=await import(`data:text/javascript;base64,${Buffer.from(testableSource).toString('base64')}`);
 
 const listing=(id,category,title,price,unit='per_person')=>({id,business_name:`Operator ${id}`,title,island:'Maalhos',category,listing_kind:'standard',activity_type_slugs:[],price,currency:'USD',price_unit:unit,price_unit_confirmed:true,available_spaces:12,taxes_amount:0,fees_amount:0,promotions:[],is_verified:true});
 const data={
@@ -246,3 +246,32 @@ assert.equal(gapsDraft.requirements.some((requirement)=>requirement.requirement_
 console.log('Stay-and-activity manta trip planner tests passed.');
 
 
+
+// Published inventory, not the generic catalogue, governs Manta's activity choices.
+const publishedActivityData={...data,transferRoutes:[],listings:[
+  {...listing('qa-stay','accommodation','Beach dive and snorkel guesthouse',100),activity_type_slugs:['diving']},
+  {...listing('qa-transfer','transfer','Diving transfer',10),activity_type_slugs:['diving']},
+  {...listing('qa-hanifaru','excursion','Hanifaru Bay Snorkelling Package',75),listing_kind:'excursion_package',activity_type_slugs:['snorkelling','marine-life','boat-excursions'],package_maximum_guests:4,operating_days:[0,1,2,3,4,5,6]},
+  {...listing('qa-sunset','excursion','Sunset Dolphin Cruise',40),activity_type_slugs:['sunset-cruises','dolphin-watching','boat-excursions']},
+  listing('qa-conservation','conservation_experience','Reef restoration',20)
+]};
+const choicesFor=(dataset,trip=answers)=>activityChoices(dataset,trip).map(choice=>choice.value).sort();
+assert.deepEqual(choicesFor(publishedActivityData),['boat-excursions','conservation','dolphin-watching','marine-life','snorkelling','sunset-cruises']);
+assert.match(activityChoices(publishedActivityData,answers).find(choice=>choice.value==='snorkelling').detail,/package/);
+assert.deepEqual(choicesFor({...publishedActivityData,listings:[]}),[],'an empty inventory must not display catalogue choices');
+assert.ok(!choicesFor(publishedActivityData,{...answers,adults:5}).includes('snorkelling'),'package capacity constrains the activity menu');
+const diveListing={...listing('qa-dive','diving','New dive service',90),island:'Kamadhoo',activity_type_slugs:['diving']};
+const remoteDiveData={...publishedActivityData,listings:[...publishedActivityData.listings,diveListing]};
+assert.ok(!choicesFor(remoteDiveData).includes('diving'),'unreachable published diving must not be suggested');
+assert.ok(choicesFor({...remoteDiveData,transferRoutes:[route('dive-out','Maalhos','Kamadhoo','08:00'),route('dive-return','Kamadhoo','Maalhos','18:00')]}).includes('diving'),'newly published, reachable diving is discovered without a code change');
+assert.ok(choicesFor({...publishedActivityData,listings:[...publishedActivityData.listings,{...diveListing,island:'Maalhos'}]}).includes('diving'),'local published diving appears automatically');
+const restrictedPackage={...publishedActivityData.listings[2],operating_days:[0]};
+assert.ok(!choicesFor({...publishedActivityData,listings:[restrictedPackage]}).includes('snorkelling'),'package operating dates must match the stay');
+const mantaPackageAnswers={...answers,activities:['snorkelling','marine-life'],autoSelectPackageOnly:true};
+const mantaPackageJourney=searchTripJourney(publishedActivityData,mantaPackageAnswers,{rooms:[],generic:[]});
+assert.equal(mantaPackageJourney.selectedItems.filter(item=>item.itemKind==='package').length,1,'one package satisfies both included activities');
+assert.equal(mantaPackageJourney.gaps.length,0,'package-only choices must not create false missing service warnings');
+assert.equal(mantaPackageJourney.missingPriceItems,0);
+assert.equal(plannerDraftPayload(mantaPackageAnswers,mantaPackageJourney).requirements.length,0,'covered activity must not be persisted as missing');
+assert.equal(mantaPackageJourney.selectedItems.filter(item=>item.itemKind==='package')[0].price,150);
+console.log('Published Manta activity filtering, reachability, dates, capacity and package inclusion checks passed.');

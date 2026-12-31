@@ -4,7 +4,7 @@ import { applyMantaOverride, normalizeSimpleAnswers, ROOM_PREFERENCES, STAY_PREF
 const asset='assets/images/manta-planner.png?v=5';
 const personalityCss='assets/css/manta-personality.css?v=2';
 const steps=['island','dates','travelers','stayPreference','roomPreference','activities'];
-const defaults={islands:[],activities:[],adults:2,children:0,rooms:1,startDate:'',endDate:'',flexible:false,nightsByIsland:{},activityPlan:{},stayPreference:'none',roomPreference:'none',stayPreferenceRequired:false,roomPreferenceRequired:false,recommendationMode:'best_value',budget:null};
+const defaults={islands:[],activities:[],adults:2,children:0,rooms:1,startDate:'',endDate:'',flexible:false,nightsByIsland:{},activityPlan:{},stayPreference:'none',roomPreference:'none',stayPreferenceRequired:false,roomPreferenceRequired:false,recommendationMode:'best_value',budget:null,autoSelectPackageOnly:true};
 const state={step:0,data:null,module:null,answers:{...defaults}};
 const el=(tag,{className='',text='',attrs={},children=[]}={})=>{const node=document.createElement(tag);if(className)node.className=className;if(text!=='')node.textContent=text;Object.entries(attrs).forEach(([key,value])=>{if(value!==null&&value!==undefined)node.setAttribute(key,String(value));});children.filter(Boolean).forEach((child)=>node.append(child));return node;};
 
@@ -132,10 +132,14 @@ function renderRoomPreference(){
 }
 
 function renderActivities(){
-  question.append(assistant('What would you like to do?'),el('p',{className:'manta-question-support',text:'Choose any that interest you. Manta will plan one matching option for each.'}));
-  const choices=state.module.activityChoices(state.data);
+  question.append(assistant('What would you like to do?'),el('p',{className:'manta-question-support',text:'Only published services that match your trip are shown. Choose any that interest you.'}));
+  const choices=state.module.activityChoices(state.data,state.answers);
+  const eligible=new Set(choices.map(choice=>choice.value));
+  const removed=state.answers.activities.filter(slug=>!eligible.has(slug));
+  state.answers.activities=state.answers.activities.filter(slug=>eligible.has(slug));
+  if(removed.length)question.append(el('p',{className:'manta-inline',text:'Some previous choices no longer match your trip and have been removed.'}));
   if(choices.length)question.append(optionCards(choices,state.answers.activities,(value,add)=>{state.answers.activities=add?[...state.answers.activities,value]:state.answers.activities.filter((item)=>item!==value);render();},{multiple:true}));
-  else question.append(el('p',{className:'manta-inline',text:'No activities are currently published. You can still find a stay.'}));
+  else question.append(el('p',{className:'manta-inline',text:'No published activities match your island, dates and group. You can still find a stay.'}));
   setFooter(button('Find My Baa Trip',search));
 }
 
@@ -160,11 +164,12 @@ function search(){
 }
 
 async function load(){
-  if(state.data)return;
+  const firstLoad=!state.data;
+  setFooter();
   question.replaceChildren(assistant('Loading current published Visit Baa services…'));
   state.module=await import('./trip-planner-service.js');
   state.data=await state.module.loadPlannerData();
-  if(new URLSearchParams(location.search).get('resumePlanner')==='1'){
+  if(firstLoad&&new URLSearchParams(location.search).get('resumePlanner')==='1'){
     try{const saved=JSON.parse(localStorage.getItem('baa_planner_draft')||'null');if(saved?.answers)state.answers=normalizeSimpleAnswers({...defaults,...saved.answers});}catch{localStorage.removeItem('baa_planner_draft');}
   }
   render();

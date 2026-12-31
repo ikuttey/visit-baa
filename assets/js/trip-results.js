@@ -127,9 +127,9 @@ function quickOverride(){
 }
 
 function render(){
-  const selectedList=el('div',{className:'manta-page-selected-list'});state.journey.segments.filter((segment)=>segment.kind!=='package'||segment.selected!=null).forEach((segment)=>selectedList.append(selectedGroup(segment)));
+  const selectedList=el('div',{className:'manta-page-selected-list'});state.journey.segments.filter((segment)=>!segment.coveredByPackage&&(segment.kind!=='package'||segment.selected!=null)).forEach((segment)=>selectedList.append(selectedGroup(segment)));
   const why=state.showWhy?el('section',{className:'manta-page-explanations',children:[el('h2',{text:'Why these options?'}),el('h3',{text:'Providers matching several parts of your trip'}),el('p',{text:state.journey.providerExplanation}),...state.journey.segments.map(explanationCard).filter(Boolean)]}):null;
-  const alternatives=state.showAlternatives?el('section',{className:'manta-page-alternatives',children:[el('h2',{text:'Matching alternatives'}),...state.journey.segments.map((segment)=>el('section',{className:'manta-result-segment',children:[el('h3',{text:segment.title}),alternativesFor(segment)]}))]}):null;
+  const alternatives=state.showAlternatives?el('section',{className:'manta-page-alternatives',children:[el('h2',{text:'Matching alternatives'}),...state.journey.segments.filter(segment=>!segment.coveredByPackage).map((segment)=>el('section',{className:'manta-result-segment',children:[el('h3',{text:segment.title}),alternativesFor(segment)]}))]}):null;
   const actions=el('div',{className:'manta-page-actions manta-simple-actions',children:[button('Add This Trip',saveDraft),button(state.showWhy?'Hide Explanations':'Why These Options?',()=>{state.showWhy=!state.showWhy;render();},'secondary'),button(state.showAlternatives?'Hide Alternatives':'See Alternatives',()=>{state.showAlternatives=!state.showAlternatives;render();},'secondary')]});
   const refinements=el('div',{className:'manta-refinement-actions',children:[button('Best value',()=>refine('best_value','best value'),'secondary'),button('Make it cheaper',()=>refine('lowest_total','lower price'),'secondary'),button('Use fewer operators',()=>refine('fewer_providers','fewer operators'),'secondary')]});
   results.replaceChildren(el('div',{className:'page-wrap wrap manta-page-results-inner',children:[
