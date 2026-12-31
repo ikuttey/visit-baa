@@ -1,6 +1,7 @@
+-- Guest bookings exercise the protected server gateway using staged service-role authorization.
 begin;
 do $qa$
-declare b public.businesses; other_owner uuid; admin_id uuid; l_id uuid; r_id uuid; plan_id uuid; d date:=current_date+7; q1 public.booking_enquiries; q2 public.booking_enquiries; q3 public.booking_enquiries; v public.room_availability; e public.external_accommodation_bookings;
+declare b public.businesses; other_owner uuid; admin_id uuid; l_id uuid; r_id uuid; plan_id uuid; d date:=current_date+7; q1 public.booking_enquiries; q2 public.booking_enquiries; q3 public.booking_enquiries; v_key uuid; v_payload jsonb; v_gateway jsonb; v public.room_availability; e public.external_accommodation_bookings;
 begin
  select * into b from public.businesses where business_name like 'Visit Baa QA%' and status='verified' and is_active order by id limit 1;
  -- Temporarily unhide the dedicated fixture only inside this rollback transaction.
@@ -25,10 +26,27 @@ begin
  execute 'reset role';
  perform set_config('request.jwt.claim.sub','',true);
  perform set_config('request.jwt.claims','{"role":"anon"}',true);
- execute 'set local role anon';
- q1:=public.create_priced_booking_request(p_listing_id=>l_id,p_room_id=>r_id,p_requested_date=>d,p_check_out_date=>d+2,p_adults=>4,p_rooms=>2,p_guest_full_name=>'QA Room Traveler One',p_guest_email=>'qa-room@example.invalid',p_guest_phone=>'0000000');
- q2:=public.create_booking_request(p_listing_id=>l_id,p_room_id=>r_id,p_requested_date=>d,p_check_out_date=>d+2,p_adults=>3,p_rooms=>2,p_guest_full_name=>'QA Room Traveler Two',p_guest_email=>'qa-room-two@example.invalid',p_guest_phone=>'0000000');
- q3:=public.create_booking_request(p_listing_id=>l_id,p_room_id=>r_id,p_rate_plan_id=>plan_id,p_requested_date=>d,p_check_out_date=>d+2,p_adults=>2,p_rooms=>1,p_guest_full_name=>'QA Named Rate',p_guest_email=>'qa-plan@example.invalid',p_guest_phone=>'0000000');
+ v_key:=gen_random_uuid(); v_payload:=jsonb_build_object('p_listing_id',l_id, 'p_room_id',r_id, 'p_requested_date',d, 'p_check_out_date',d+2, 'p_adults',4, 'p_rooms',2, 'p_guest_full_name','QA Room Traveler One', 'p_guest_email','qa-room@example.invalid', 'p_guest_phone','0000000');
+ execute 'set local role service_role';
+ perform public.booking_gateway_authorize(v_key,null,'single',v_payload);
+ v_gateway:=public.booking_gateway_submit(v_key,null,'single',v_payload);
+ execute 'reset role';
+ select * into q1 from public.booking_enquiries where id=(v_gateway->'result'->>'id')::uuid;
+ if q1.id is null or q1.traveler_id is not null then raise exception 'Protected guest booking failed';end if;
+ v_key:=gen_random_uuid(); v_payload:=jsonb_build_object('p_listing_id',l_id, 'p_room_id',r_id, 'p_requested_date',d, 'p_check_out_date',d+2, 'p_adults',3, 'p_rooms',2, 'p_guest_full_name','QA Room Traveler Two', 'p_guest_email','qa-room-two@example.invalid', 'p_guest_phone','0000000');
+ execute 'set local role service_role';
+ perform public.booking_gateway_authorize(v_key,null,'single',v_payload);
+ v_gateway:=public.booking_gateway_submit(v_key,null,'single',v_payload);
+ execute 'reset role';
+ select * into q2 from public.booking_enquiries where id=(v_gateway->'result'->>'id')::uuid;
+ if q2.id is null or q2.traveler_id is not null then raise exception 'Protected guest booking failed';end if;
+ v_key:=gen_random_uuid(); v_payload:=jsonb_build_object('p_listing_id',l_id, 'p_room_id',r_id, 'p_rate_plan_id',plan_id, 'p_requested_date',d, 'p_check_out_date',d+2, 'p_adults',2, 'p_rooms',1, 'p_guest_full_name','QA Named Rate', 'p_guest_email','qa-plan@example.invalid', 'p_guest_phone','0000000');
+ execute 'set local role service_role';
+ perform public.booking_gateway_authorize(v_key,null,'single',v_payload);
+ v_gateway:=public.booking_gateway_submit(v_key,null,'single',v_payload);
+ execute 'reset role';
+ select * into q3 from public.booking_enquiries where id=(v_gateway->'result'->>'id')::uuid;
+ if q3.id is null or q3.traveler_id is not null then raise exception 'Protected guest booking failed';end if;
  if q1.status<>'new' or q1.quoted_subtotal<>400 then raise exception 'Room rate override incorrect subtotal %',q1.quoted_subtotal;end if;
  if q3.quoted_subtotal<>280 then raise exception 'Named plan override incorrect subtotal %',q3.quoted_subtotal;end if;
  execute 'reset role';

@@ -285,3 +285,14 @@ Run `supabase/tests/operator_role_isolation_rollback.sql` with dedicated QA fixt
 - The pricing, promotion and payment rollback tests temporarily unhide only their dedicated fixture inside their own rolled-back transaction. Never commit the fixture override or use these tests for real bookings or payments.
 - The RLS policy consolidation preserves each role's command-specific permissive OR conditions and wraps direct auth.uid() evaluations in an initplan. Re-run all SQL regression scripts after any policy changes.
 - Keep unused indexes until real workload and coverage justify removal. Do not weaken security or remove indexes merely to obtain a clean advisor count. The Free plan does not provide built-in leaked-password protection; complete that configuration on a supported plan before public launch.
+
+## Issue 4 — protected booking gateway
+
+Run `npm run test:booking-gateway` for source/handler/proxy regression coverage
+and `npm run test:browser:booking-gateway` for isolated mocked browser retries.
+After provisioning an isolated staging environment, run the rollback-only
+`supabase/tests/booking_gateway_staging.sql` plus the updated pricing,
+quarantine, payment and traveler cancellation rollback tests. Follow the full
+guest/authenticated, ten-service, rate-limit, CAPTCHA, concurrency and network
+retry checklist in [BOOKING_PROTECTION.md](BOOKING_PROTECTION.md). These checks
+are mandatory before merging Issue 4 or approving a production deployment.

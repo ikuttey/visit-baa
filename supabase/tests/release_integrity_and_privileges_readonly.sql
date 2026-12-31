@@ -49,7 +49,7 @@ begin
  then raise exception 'Invalid booking currency totals';end if;
  if exists (select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
           where n.nspname='public' and p.prosecdef and has_function_privilege('anon',p.oid,'EXECUTE')
-            and p.proname not in ('create_booking_request','create_package_booking_request','create_priced_booking_request','track_listing_view'))
+            and p.proname not in ('track_listing_view'))
  then raise exception 'Unexpected anonymous SECURITY DEFINER function';end if;
 end;
 $qa$;

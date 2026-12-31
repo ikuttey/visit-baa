@@ -1,0 +1,6 @@
+project_id = "visit-baa"
+
+# The gateway admits guests; it verifies any supplied user JWT itself.
+# Its direct endpoint additionally requires the trusted proxy secret.
+[functions.booking-gateway]
+verify_jwt = false

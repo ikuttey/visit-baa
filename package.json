@@ -21,10 +21,12 @@
     "test:release": "node scripts/test-release-categories.mjs",
     "test:browser:live-auth-validation": "node scripts/test-live-auth-validation-browser.mjs",
     "test:browser:live-public-readonly": "node scripts/test-live-public-readonly.mjs",
-    "test": "node scripts/test-listing-submission.mjs && node scripts/test-listing-workflow.mjs && node scripts/test-facilities.mjs && node scripts/test-marketplace.mjs && node scripts/test-route-planner.mjs && node scripts/test-listing-pricing.mjs && node scripts/test-trip-planner.mjs && node scripts/test-manta-simple-flow.mjs && node scripts/test-multi-business-packages.mjs && node scripts/test-release-categories.mjs && node scripts/test-traveler-profile.mjs && node scripts/test-traveler-cancellation.mjs && node scripts/test-maldives-date.mjs && node scripts/static-checks.mjs && node scripts/test-operator-v2-browser.mjs",
+    "test": "node scripts/test-listing-submission.mjs && node scripts/test-listing-workflow.mjs && node scripts/test-facilities.mjs && node scripts/test-marketplace.mjs && node scripts/test-route-planner.mjs && node scripts/test-listing-pricing.mjs && node scripts/test-trip-planner.mjs && node scripts/test-manta-simple-flow.mjs && node scripts/test-multi-business-packages.mjs && node scripts/test-release-categories.mjs && node scripts/test-traveler-profile.mjs && node scripts/test-traveler-cancellation.mjs && node scripts/test-maldives-date.mjs && node scripts/test-booking-gateway.mjs && node scripts/static-checks.mjs && node scripts/test-operator-v2-browser.mjs",
     "test:traveler-profile": "node scripts/test-traveler-profile.mjs",
     "test:traveler-cancellation": "node scripts/test-traveler-cancellation.mjs",
-    "test:maldives-date": "node scripts/test-maldives-date.mjs"
+    "test:maldives-date": "node scripts/test-maldives-date.mjs",
+    "test:booking-gateway": "node scripts/test-booking-gateway.mjs",
+    "test:browser:booking-gateway": "node scripts/test-booking-gateway-browser.mjs"
   },
   "devDependencies": {
     "playwright": "1.62.1"

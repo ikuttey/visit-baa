@@ -1,0 +1,137 @@
+# Issue 4 — booking submission protection (review branch)
+
+**Not approved for deployment.** This changes public booking entrypoints and must
+be tested against an isolated Supabase and a staging website before merging,
+applying any production migration or releasing the website. The rest of the
+marketplace continues to use the existing public Supabase client and RLS.
+
+## Behavior
+
+- A guest may still request a listing, room, transfer or excursion/package
+  without signing in. My Baa Trip retains its existing signed-in traveler
+  requirement. A supplied bearer token is verified through Supabase Auth;
+  an invalid token is rejected, not silently treated as guest. A browser cannot
+  provide the actor ID. Operator/administrator authorization is unchanged.
+- One Turnstile challenge authorizes the complete submission: one listing or
+  up to 10 selected, not-yet-requested trip services. The server validates
+  success, hostname, and `booking` action. No CAPTCHA token is persisted or
+  sent to individual operators.
+- The four old creation RPCs (including the legacy package RPC) and direct
+  inserts into booking enquiries are unavailable to anon/authenticated roles.
+  The new gateway RPCs are executable only by the trusted service role.
+- The temporary, server-verified ticket is bound to the verified account
+  (or guest), high-entropy request key, operation and payload hash. It lasts
+  ten minutes. The booking transaction locks the journal row, preserves
+  existing ownership and price/inventory validations, and commits the complete
+  batch plus a minimal response as one transaction. If any item fails, all
+  writes roll back; a retry with the same key can use the verified ticket.
+  Lost responses return the journal result rather than creating duplicates.
+  If authorization itself failed or expired, a fresh security check is needed.
+  The client stores only the request UUID and hash; repeat with unchanged
+  booking details following an uncertain network error.
+- Durable SQL quotas count attempts before CAPTCHA verification: five per
+  IP network per ten-minute fixed window, three per verified account or
+  *IP + normalized guest email* per hour. A guest email is never a global
+  blocking key, and signed-in users do not depend on the guest email quota.
+  IPv6 addresses are grouped by /64. HMAC digests, not raw email/IP, are kept
+  in buckets. Invalid CAPTCHA attempts also count. Fixed windows can allow
+  short boundary bursts; shared networks can share an IP limit. HTTP 429
+  includes Retry-After and a clear try-again-later message.
+- A Cloudflare Worker provides authenticated ingress and a supplementary
+  30 requests/minute per IP network per Cloudflare location, including
+  lookups and retries. The Edge Function rejects calls missing the
+  server-to-server secret. A direct caller cannot select its own IP by
+  injecting x-forwarded-for. Do not permit untrusted same-zone Workers to
+  call the ingress; Cloudflare may allow same-zone subrequests to change
+  CF-Connecting-IP. Configure the trusted ingress topology and verify
+  spoof resistance before release.
+
+## Staging-only setup
+
+1. Create/identify a separate Supabase staging project and staging operator,
+   administrator and traveler fixtures. Review the migration history and
+   apply all four branch migrations in filename order to **staging only**.
+   This migration is `20270101000400_booking_gateway.sql`. The old RPCs stop
+   accepting browser calls when it applies, so do not apply it to production
+   independently of the matching frontend and gateway.
+2. Create a Turnstile widget with the staging site's hostname, record its
+   public site key and server secret. See [server validation](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/).
+   Use a real staging widget to verify hostname/action; provider test keys
+   may use a different hostname/action and do not prove production behavior.
+3. In the staging Edge Function secret store set `TURNSTILE_SECRET_KEY`,
+   `TURNSTILE_ALLOWED_HOSTNAMES` (comma-separated exact site hostnames),
+   `BOOKING_RATE_LIMIT_SECRET` and `BOOKING_PROXY_SECRET` (two different,
+   securely generated random secrets, at least 32 characters each).
+   Supabase supplies the server-only `SUPABASE_SERVICE_ROLE_KEY`,
+   `SUPABASE_ANON_KEY` and `SUPABASE_URL` to its Edge runtime; never put a
+   privileged key in the static site, a commit, or the Worker. Check those
+   environment values exist in the staging runtime. Never reuse production
+   secrets.
+4. Deploy the staging `booking-gateway` Edge Function with its per-function
+   `verify_jwt = false` setting (it verifies every supplied user JWT and checks
+   the authenticated ingress secret). Confirm the project ref is staging:
+   `supabase functions deploy booking-gateway --project-ref STAGING_REF --no-verify-jwt`.
+5. Provision the staging Worker from `edge/booking-proxy/`; choose a unique
+   Worker name and unused rate-limiter namespace in your Cloudflare account.
+   Configure `BOOKING_GATEWAY_URL` to the exact staging Supabase function URL,
+   `BOOKING_ALLOWED_ORIGINS` to the staging website origin(s), and
+   `BOOKING_PROXY_SECRET` using the Worker secret store (same value as the
+   staging function). The rate-limiter binding is required. See the
+   [Cloudflare rate-limit binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)
+   and [visitor header trust guidance](https://developers.cloudflare.com/fundamentals/reference/http-headers/).
+   Deploy only to a staging hostname or isolated workers.dev URL.
+6. Set the **public frontend** build values `BOOKING_GATEWAY_URL` to the
+   Worker HTTPS URL (not the Supabase function), `TURNSTILE_SITE_KEY` to the
+   public staging widget key, plus staging `SUPABASE_URL`, `SUPABASE_ANON_KEY`
+   and `SITE_URL`. Generate config via `npm run config` for local QA or
+   `npm run build` for a staging build. Do not put the proxy secret,
+   CAPTCHA server secret, rate-limit key, or service-role key in config.js.
+7. Run `npm run test:booking-gateway`, `npm run test:browser:booking-gateway` (isolated mock browser), `npm run check`, `npm test`, public,
+   facilities and marketplace browser suites, followed by
+   `supabase/tests/booking_gateway_staging.sql` and the existing rollback
+   scripts using only dedicated staging QA fixtures. Verify actual Auth,
+   Turnstile, ingress and transaction behavior, not just the mocks.
+
+## Required release checks (not production-authorized)
+
+- Guest and signed-in single service bookings, including room, excursion,
+  package pickup/drop-off, transfer, optional extras and rate plans; verify
+  ownership and price snapshots. Direct anon and authenticated RPC calls and
+  direct inserts must fail without creating a record. Test direct gateway
+  invocation without the proxy secret.
+- Signed-in traveler with 1 and 10 selected services; 11 rejected without
+  creating records. Verify a different user cannot access/submit the trip.
+  First service valid, second fails, entire trip rollback and same-key retry.
+- Drop the response after a successful booking; resend same key/payload and
+  verify exactly one booking per service. Race two same-key submissions as
+  staging-only concurrency test, inspect rows and inventory. Retry invalid,
+  expired and already-used CAPTCHA tokens; wrong hostname, wrong action,
+  forged Auth JWT, spoofed IP/secret headers. Confirm 429 and Retry-After,
+  victim email from a different IP remains usable, and explicit missing
+  configuration fails closed.
+- Verify dialog keyboard focus/cancel, mobile widths, success/error/slow
+  network behavior, and no contacts/tokens/secrets in browser or app logs.
+- Schedule deletion of stale rate buckets (e.g. older than 48 hours) and
+  expired incomplete journal entries through a privileged maintenance task.
+  Do not delete completed idempotency keys while retries may still occur;
+  determine retention with privacy/business requirements before release.
+  Never run broad deletes against production from a QA session.
+- Review the branch, staging results and coordinated rollout/rollback plan
+  before asking for express approval to merge or deploy. If rolling back,
+  restore matching frontend/permissions together only with explicit approval;
+  reopening unprotected booking RPCs reintroduces the original issue.
+
+## Current verification boundary
+
+The standalone regression script exercises the actual gateway handler with
+mock Auth, CAPTCHA and SQL dependencies; its mock does not execute PostgreSQL
+or Cloudflare. The SQL rollback fixture exercises permissions, quota logic,
+guest and authenticated booking, cancellation, pricing and payment/trip
+rollback when run in an isolated seeded database. Live Turnstile, Worker,
+Edge runtime, database SQL, concurrency and browser execution must be verified
+in staging before release.
+
+The branch-only review workflow runs disconnected local/mocked tests with no
+production credentials or deploy job. Existing public browser checks that need
+real catalog records must use staging. A review workflow result does not
+validate a staged CAPTCHA or SQL migration.

@@ -1,0 +1,25 @@
+name: Booking protection review (isolated)
+on:
+  push:
+    branches: [fix/booking-spam-protection]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  isolated-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - name: Use disconnected QA config (never a live project)
+        run: cp config.example.js config.js
+      - run: npm ci
+      - run: npm run check
+      - run: npm run test:booking-gateway
+      - run: npx playwright install --with-deps chromium
+      - run: npm test
+      - run: npm run test:browser:booking-gateway
