@@ -4,7 +4,7 @@ import { clear, createElement, emptyState, formatDate, formatMoney, setBusy, set
 import { renderPublicListingMedia } from './public-media.js';
 import { renderFacilitiesView } from './facilities-ui.js';
 import { datesInStay, nightsBetween, nonNegativeInteger, positiveInteger, quoteSummary, validDate } from './marketplace.js';
-import { calculatePriceBreakdown, componentMath, priceUnitLabel, serializePriceSnapshot, effectiveRoomNightlyPrice } from './pricing.js';
+import { calculatePriceBreakdown, componentMath, priceUnitLabel, serializePriceSnapshot, effectiveRoomNightlyPrice, calculatePromotionDiscount } from './pricing.js';
 import { listingKindLabel } from './service-catalogs.js';
 
 const state = { listing: null, availability: [], gallery: [], rooms: [], roomInventory: [], rateCalendar: [], rates: [], roomImages: [], policy: null, promotions: [], reviews: [], galleryItems: [], galleryIndex: 0,moreFromProvider:[],activityTypes:[],selectedOptionalIds:[] };
@@ -283,13 +283,12 @@ function updateQuote() {
     }
   }
   const requestDate = control('requestedDate').value;
-  const promotion = state.promotions.filter((offer) => requestDate >= offer.valid_from && requestDate <= offer.valid_until && (!offer.minimum_nights || nights >= offer.minimum_nights)).sort((a,b) => {
-    const discount = (offer) => offer.discount_type === 'percent' ? quote.subtotal * Number(offer.discount_value) / 100 : Number(offer.discount_value);
-    return discount(b) - discount(a);
-  })[0];
-  const discount = promotion ? Math.min(quote.subtotal, promotion.discount_type === 'percent' ? quote.subtotal * Number(promotion.discount_value) / 100 : Number(promotion.discount_value)) : 0;
+  const {discount,offers}=calculatePromotionDiscount(state.promotions,quote.subtotal,{stayDate:requestDate,ratePlanId:rate?.id||null,nights:accommodation?nights:1});
   const total = Math.max(0, quote.total - discount);
-  control('bookingQuote').replaceChildren(createElement('strong', { text: accommodation && !nights ? 'Choose valid stay dates for a total.' : `${accommodation?'Estimated total':'TOTAL FOR YOUR GROUP'}: ${formatMoney(total, currency)}${nights ? ` for ${nights} night${nights === 1 ? '' : 's'}` : ''}` }),...(priceBreakdown?.lines||[]).filter((line)=>line.status!=='optional'||line.selected).map((line)=>createElement('small',{text:`${line.name} — ${line.status==='included'?'Included':line.pending?'Price on request':`${componentMath(line)} = ${formatMoney(line.amount,line.currency||currency)}`}`})),discount ? createElement('small', { text: `${promotion.name}: ${formatMoney(discount, currency)} discount applied.` }) : null, (quote.taxes || quote.fees) ? createElement('small', { text: `Includes configured taxes ${formatMoney(quote.taxes, currency)} and fees ${formatMoney(quote.fees, currency)}.` }) : null);
+  const quoteNodes=[createElement('strong', { text: accommodation && !nights ? 'Choose valid stay dates for a total.' : `${accommodation?'Estimated total':'TOTAL FOR YOUR GROUP'}: ${formatMoney(total, currency)}${nights ? ` for ${nights} night${nights === 1 ? '' : 's'}` : ''}` }),...(priceBreakdown?.lines||[]).filter((line)=>line.status!=='optional'||line.selected).map((line)=>createElement('small',{text:`${line.name} — ${line.status==='included'?'Included':line.pending?'Price on request':`${componentMath(line)} = ${formatMoney(line.amount,line.currency||currency)}`}`}))];
+  if(discount>0)quoteNodes.push(createElement('small',{text:`${offers.map(offer=>offer.name).join(' + ')}: ${formatMoney(discount,currency)} discount applied.`}));
+  if(quote.taxes||quote.fees)quoteNodes.push(createElement('small',{text:`Includes configured taxes ${formatMoney(quote.taxes,currency)} and fees ${formatMoney(quote.fees,currency)}.`}));
+  control('bookingQuote').replaceChildren(...quoteNodes);
 }
 
 form.addEventListener('submit', async (event) => {
@@ -364,3 +363,4 @@ function updateMetadata() {
 }
 
 init();
+

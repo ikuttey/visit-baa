@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { calculateListingPrice, calculatePriceBreakdown, quantityForPriceUnit, serializePriceSnapshot, effectiveRoomNightlyPrice } from '../assets/js/pricing.js';
+import { calculateListingPrice, calculatePriceBreakdown, quantityForPriceUnit, serializePriceSnapshot, effectiveRoomNightlyPrice, calculatePromotionDiscount } from '../assets/js/pricing.js';
 
 const included=(id,name,type='custom')=>({id,name,component_type:type,charge_status:'included',amount:null,currency:'USD',price_unit:null,tiers:[]});
 const charge=(id,name,amount,priceUnit,status='required',extra={})=>({id,name,component_type:'custom',charge_status:status,amount,currency:'USD',price_unit:priceUnit,tiers:[],...extra});
@@ -62,3 +62,22 @@ assert.equal(effectiveRoomNightlyPrice(room,{id:'derived',room_id:'r',pricing_mo
 assert.equal(effectiveRoomNightlyPrice(room,{...fixedRate,occupancy_pricing:{'2':115}},{partySize:2}),115);
 assert.equal(effectiveRoomNightlyPrice(room,null,{date:'2027-01-10',roomInventory:[{...standard[0],price_override:0}]}),0,'zero override is valid');
 console.log('Daily room and named rate-plan pricing parity passed.');
+
+
+const earlyBird={id:'early',name:'Early booking',discount_type:'percent',discount_value:10,valid_from:'2027-01-01',valid_until:'2027-12-31',booking_from:'2026-12-01',booking_until:'2027-02-01',minimum_nights:2,minimum_lead_days:30,applies_to_rate_plan_id:'flex',stacking_mode:'best_only'};
+const promotionQuote=(offers,context={})=>calculatePromotionDiscount(offers,144,{bookingDate:'2026-12-31',stayDate:'2027-01-30',nights:2,ratePlanId:'flex',...context}).discount;
+assert.equal(promotionQuote([earlyBird]),14.4,'exactly 30 days and eligible rate');
+assert.equal(promotionQuote([earlyBird],{stayDate:'2027-01-29'}),0,'29 days is not eligible');
+assert.equal(promotionQuote([earlyBird],{ratePlanId:'nonrefundable'}),0,'wrong rate');
+assert.equal(promotionQuote([earlyBird],{ratePlanId:null}),0,'unrestricted room rate is not a named eligible plan');
+assert.equal(promotionQuote([earlyBird],{nights:1}),0,'minimum stay');
+assert.equal(promotionQuote([earlyBird],{stayDate:'2028-01-01'}),0,'expired stay window');
+assert.equal(promotionQuote([earlyBird],{bookingDate:'2027-02-02',stayDate:'2027-03-04'}),0,'expired booking window');
+assert.equal(promotionQuote([earlyBird],{bookingDate:'2026-11-30'}),0,'booking not started');
+assert.equal(promotionQuote([earlyBird],{stayDate:null}),0,'no stay date yet');
+assert.equal(promotionQuote([{...earlyBird,minimum_lead_days:null,maximum_lead_days:7}],{stayDate:'2027-01-08'}),0,'last minute cutoff');
+assert.equal(promotionQuote([{...earlyBird,days_of_week:[7]}]),0,'only selected weekdays');
+assert.equal(promotionQuote([{...earlyBird,days_of_week:[6]}]),14.4,'eligible ISO weekday');
+assert.equal(promotionQuote([earlyBird,{...earlyBird,id:'s1',discount_type:'fixed',discount_value:10,stacking_mode:'stackable'},{...earlyBird,id:'s2',discount_type:'fixed',discount_value:8,stacking_mode:'stackable'}]),18,'use stackable total instead of best individual discount');
+assert.equal(promotionQuote([earlyBird,{...earlyBird,id:'s3',discount_type:'fixed',discount_value:150,stacking_mode:'stackable'}]),144,'discount capped at subtotal');
+console.log('Promotion eligibility and stacking parity passed.');

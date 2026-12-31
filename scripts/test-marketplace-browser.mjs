@@ -185,6 +185,13 @@ try {
     await page.locator('.detail-grid').waitFor();
     await page.getByRole('button', { name:'Send booking enquiry' }).waitFor();
     await assertNoOverflow(page, 'Listing detail at 375px');
+    await page.getByRole('button',{name:'Send booking enquiry'}).click();
+    await page.locator('#enquiryDialog[open]').waitFor();
+    assert.doesNotMatch(await page.locator('#bookingQuote').textContent(),/null|undefined/,'optional quote rows must never render as literal null or undefined');
+    await page.locator('#requestedDate').fill(future);
+    await page.locator('#checkOutDate').fill(checkout);
+    assert.doesNotMatch(await page.locator('#bookingQuote').textContent(),/null|undefined/,'dated quote must not render null or undefined');
+    await page.getByRole('button',{name:'Close enquiry form'}).click();
   }
   await page.goto(`${baseUrl}/traveler-register.html`, { waitUntil:'networkidle' });
   await page.getByRole('button', { name:'Create account' }).waitFor();

@@ -141,3 +141,32 @@ export function effectiveRoomNightlyPrice(room,rate=null,{date=null,partySize=nu
   }
   return Math.max(0,price);
 }
+
+
+
+/** Match private.calculate_promotion_discount: only eligible offers, and the
+ * better of the best single offer or the sum of stackable offers. */
+export function calculatePromotionDiscount(promotions,subtotal,{stayDate,ratePlanId=null,nights=1,bookingDate=new Date().toISOString().slice(0,10)}={}){
+  const noDiscount={discount:0,offers:[]};
+  const amount=Number(subtotal);
+  const dateValue=value=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(value||''))return NaN;const date=new Date(value+'T00:00:00Z');return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===value?date.getTime():NaN;};
+  const stayTime=dateValue(stayDate),bookingTime=dateValue(bookingDate);
+  if(!Number.isFinite(amount)||amount<=0||!Number.isFinite(stayTime)||!Number.isFinite(bookingTime)||Number(nights)<1)return noDiscount;
+  const lead=Math.max(0,(stayTime-bookingTime)/86400000);
+  const day=new Date(stayTime).getUTCDay()||7;
+  let best=0,bestOffer=null,stack=0;const stackOffers=[];
+  for(const offer of promotions||[]){
+    if(offer.is_active===false||!offer.valid_from||!offer.valid_until||stayDate<offer.valid_from||stayDate>offer.valid_until)continue;
+    if(offer.booking_from&&bookingDate<offer.booking_from||offer.booking_until&&bookingDate>offer.booking_until)continue;
+    if(offer.minimum_nights!=null&&Number(nights)<Number(offer.minimum_nights)||offer.minimum_lead_days!=null&&lead<Number(offer.minimum_lead_days)||offer.maximum_lead_days!=null&&lead>Number(offer.maximum_lead_days))continue;
+    if(offer.applies_to_rate_plan_id!=null&&offer.applies_to_rate_plan_id!==ratePlanId)continue;
+    if(offer.days_of_week!=null&&(!Array.isArray(offer.days_of_week)||!offer.days_of_week.map(Number).includes(day)))continue;
+    const value=Number(offer.discount_value);if(!Number.isFinite(value)||value<=0)continue;
+    const raw=offer.discount_type==='percent'?Math.round((amount*value/100+Number.EPSILON)*100)/100:value;
+    const discount=Math.min(amount,Math.max(0,raw));
+    if(offer.stacking_mode==='stackable'){stack+=discount;stackOffers.push(offer);}
+    else if(discount>best){best=discount;bestOffer=offer;}
+  }
+  const useStack=stack>best;
+  return{discount:Math.min(amount,Math.round((Math.max(best,stack)+Number.EPSILON)*100)/100),offers:useStack?stackOffers:bestOffer?[bestOffer]:[]};
+}

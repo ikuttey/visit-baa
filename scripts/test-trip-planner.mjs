@@ -3,11 +3,11 @@ import { readFile } from 'node:fs/promises';
 import { findRoutes, minutesToTime, normalizePlace } from '../assets/js/route-planner.js';
 import { datesInStay, nightsBetween } from '../assets/js/marketplace.js';
 import { mergeTransportLocations } from '../assets/js/transport-locations.js';
-import { calculateListingPrice, effectiveRoomNightlyPrice, priceUnitsForCategory } from '../assets/js/pricing.js';
+import { calculateListingPrice, effectiveRoomNightlyPrice, calculatePromotionDiscount, priceUnitsForCategory } from '../assets/js/pricing.js';
 import { DEFAULT_ACTIVITY_TYPES, listingMatchesActivityType, normalizeActivityTypes } from '../assets/js/planner-catalogs.js';
 import { preferenceMatch, roomComfortClass, stayLocationClass } from '../assets/js/manta-preferences.js';
 
-globalThis.__tripPlannerTestDependencies={findRoutes,minutesToTime,normalizePlace,datesInStay,nightsBetween,mergeTransportLocations,calculateListingPrice,effectiveRoomNightlyPrice,DEFAULT_ACTIVITY_TYPES,listingMatchesActivityType,normalizeActivityTypes,preferenceMatch,roomComfortClass,stayLocationClass};
+globalThis.__tripPlannerTestDependencies={findRoutes,minutesToTime,normalizePlace,datesInStay,nightsBetween,mergeTransportLocations,calculateListingPrice,effectiveRoomNightlyPrice,calculatePromotionDiscount,DEFAULT_ACTIVITY_TYPES,listingMatchesActivityType,normalizeActivityTypes,preferenceMatch,roomComfortClass,stayLocationClass};
 const serviceSource=await readFile(new URL('../assets/js/trip-planner-service.js',import.meta.url),'utf8');
 const testableSource=serviceSource
   .replace("import { requirePublicSupabase } from './supabase-client.js';","const requirePublicSupabase=()=>{throw new Error('Data loading is outside this pure test');};")
@@ -15,7 +15,7 @@ const testableSource=serviceSource
   .replace("import { datesInStay, nightsBetween } from './marketplace.js';","const {datesInStay,nightsBetween}=globalThis.__tripPlannerTestDependencies;")
   .replace("import { mergeTransportLocations } from './transport-locations.js';","const {mergeTransportLocations}=globalThis.__tripPlannerTestDependencies;")
   .replace("import { DEFAULT_ACTIVITY_TYPES, listingMatchesActivityType, normalizeActivityTypes } from './planner-catalogs.js';","const {DEFAULT_ACTIVITY_TYPES,listingMatchesActivityType,normalizeActivityTypes}=globalThis.__tripPlannerTestDependencies;")
-  .replace("import { calculateListingPrice, effectiveRoomNightlyPrice } from './pricing.js';","const {calculateListingPrice,effectiveRoomNightlyPrice}=globalThis.__tripPlannerTestDependencies;")
+  .replace("import { calculateListingPrice, effectiveRoomNightlyPrice, calculatePromotionDiscount } from './pricing.js';","const {calculateListingPrice,effectiveRoomNightlyPrice,calculatePromotionDiscount}=globalThis.__tripPlannerTestDependencies;")
   .replace("import { preferenceMatch, roomComfortClass, stayLocationClass } from './manta-preferences.js';","const {preferenceMatch,roomComfortClass,stayLocationClass}=globalThis.__tripPlannerTestDependencies;");
 const {plannerDraftPayload,recalculateJourney,recommendedActivityIsland,searchTripJourney}=await import(`data:text/javascript;base64,${Buffer.from(testableSource).toString('base64')}`);
 
@@ -110,6 +110,15 @@ const overrideCandidates=overrideJourney.segments.find(segment=>segment.kind==='
 assert.equal(overrideCandidates.find(candidate=>candidate.items[0].ratePlanId==='rate-standard').price,290,'named rate plan uses its specific override and normal base, not standard room calendar prices');
 const standardJourney=searchTripJourney({...roomData,ratePlans:[]},{...answers,activities:[],stayPreference:'none',roomPreference:'none'},overrideAvailability);
 assert.equal(standardJourney.segments.find(segment=>segment.kind==='accommodation').candidates[0].price,300,'standard room quote uses daily room price overrides');
+const futureDate=offset=>{const date=new Date();date.setUTCDate(date.getUTCDate()+offset);return date.toISOString().slice(0,10);};
+const promoRoomData={...roomData,listings:[{...roomListing,promotions:[{id:'early',name:'Early booking 10%',valid_from:futureDate(0),valid_until:futureDate(90),minimum_lead_days:30,minimum_nights:2,applies_to_rate_plan_id:'rate-standard',discount_type:'percent',discount_value:10,stacking_mode:'best_only'}]}]};
+const promoJourney=offset=>searchTripJourney(promoRoomData,{...answers,pickup:'Maalhos',dropoff:'Maalhos',activities:[],startDate:futureDate(offset),endDate:futureDate(offset+3),stayPreference:'none',roomPreference:'none'}, {generic:[],rooms:[0,1,2].flatMap(i=>roomData.rooms.map(room=>({room_id:room.id,available_date:futureDate(offset+i),available_quantity:1,price_override:null})))});
+const nearPromo=promoJourney(15).segments.find(segment=>segment.kind==='accommodation').candidates;
+assert.equal(nearPromo.find(candidate=>candidate.items[0].ratePlanId==='rate-standard').price,210,'not enough lead time for early-bird discount');
+const farPromo=promoJourney(35).segments.find(segment=>segment.kind==='accommodation').candidates;
+assert.equal(farPromo.find(candidate=>candidate.items[0].ratePlanId==='rate-standard').price,189,'eligible named plan receives early-bird discount');
+assert.equal(farPromo.find(candidate=>candidate.items[0].ratePlanId==='rate-premium').price,270,'unrelated named plan remains full price');
+
 
 
 const component=(id,name,amount,unit='per_trip')=>({id,name,component_type:'transfer',charge_status:'required',amount,currency:'USD',price_unit:unit,tiers:[]});
@@ -235,4 +244,5 @@ assert.equal(gapsDraft.requirements.length,1,'only the unmatched activity requir
 assert.equal(gapsDraft.requirements.some((requirement)=>requirement.requirement_kind==='transfer'),false);
 
 console.log('Stay-and-activity manta trip planner tests passed.');
+
 
