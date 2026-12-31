@@ -92,7 +92,7 @@
   <!-- =====================================================
        1. DESKTOP HEADER AND PRIMARY NAVIGATION
        ===================================================== -->
-  <header class="nav"><div class="wrap"><a href="#" class="brand"><span class="brand-mark"></span> Visit Baa</a><nav class="navlinks"><a href="#islands">Islands</a><a href="listings.html?category=accommodation">Stay</a><a href="#islands">Discover</a><a href="#routes">Getting around</a><a href="register.html" class="nav-cta">List your business</a></nav><button class="hamb" aria-label="Menu">☰</button></div></header>
+  <header class="nav"><div class="wrap"><a href="#" class="brand"><span class="brand-mark"></span> Visit Baa</a><nav class="navlinks"><a href="#islands">Islands</a><a href="listings.html?category=accommodation">Stay</a><a href="listings.html?category=excursion">Discover</a><a href="#routes">Getting around</a><a href="register.html" class="nav-cta">List your business</a></nav><button class="hamb" aria-label="Menu">☰</button></div></header>
 
   <!-- =====================================================
        MAIN PAGE CONTENT
@@ -223,7 +223,7 @@
       <div class="section-head"><div><span class="eyebrow" style="color:var(--sea)">Everything in one place</span><h2>Stay local. Travel easily. Discover Baa.</h2></div><a class="link" href="register.html">Are you a local operator? →</a></div>
       <div class="market-grid">
         <article class="market-card"><div class="bigico">🏠</div><h3>Stay</h3><p>Browse approved guesthouses and small hotels by island, with the details travelers actually need.</p><a href="listings.html?category=accommodation">Explore stays →</a></article>
-        <article class="market-card"><div class="bigico">🏝️</div><h3>Discover</h3><p>Learn about the islands, marine life and local culture of Baa Atoll.</p><a href="#islands">Explore islands →</a></article>
+        <article class="market-card"><div class="bigico">🏝️</div><h3>Discover</h3><p>Browse excursions, marine conservation and local cultural experiences in Baa Atoll.</p><a href="listings.html?category=excursion">Explore experiences →</a></article>
         <article class="market-card"><div class="bigico">🚤</div><h3>Travel</h3><p>Browse local transfer services and make sense of island-to-island connections.</p><a href="listings.html?category=transfer">Find transfers →</a></article>
       </div>
     </div></section>
@@ -251,7 +251,7 @@
         <div class="field"><label>From</label><select><option>Dharavandhoo</option><option>Eydhafushi</option><option>Maalhos</option><option>Kamadhoo</option></select></div><button type="button" class="swap">⇄</button>
         <div class="field"><label>To</label><select><option>Maalhos</option><option>Kamadhoo</option><option>Eydhafushi</option><option>Dharavandhoo</option></select></div>
         <div class="field"><label>Date</label><input type="date"></div><button class="routebtn">Find route →</button>
-      </form><div class="route-note">Route search is a prototype interaction. Published schedules should later be verified directly with transport providers.</div>
+      </form><div class="route-note">Search published transfers or confirm schedule details directly with the transport operator.</div>
     </div></section>
 
     <!-- ===================================================
@@ -277,7 +277,7 @@
        10. SITE FOOTER
        ===================================================== -->
 
-  <footer><div class="wrap"><div class="footer-grid"><div class="footer-about"><div class="brand"><span class="brand-mark"></span> Visit Baa</div><p>An accommodation and transportation booking hub focused on Baa Atoll, Maldives.</p></div><div class="footer-col"><b>Explore</b><a href="#islands">Islands</a><a href="listings.html?category=accommodation">Stays</a><a href="#islands">Discover</a><a href="listings.html?category=transfer">Transfers</a></div><div class="footer-col"><b>Plan</b><a href="listings.html">Browse listings</a><a href="#today">Today in Baa</a><a href="#routes">Travel guide</a></div><div class="footer-col"><b>Partners</b><a href="register.html">List your business</a><a href="login.html">Operator portal</a></div></div>
+  <footer><div class="wrap"><div class="footer-grid"><div class="footer-about"><div class="brand"><span class="brand-mark"></span> Visit Baa</div><p>A local accommodation, experience and transportation booking hub focused on Baa Atoll, Maldives.</p></div><div class="footer-col"><b>Explore</b><a href="#islands">Islands</a><a href="listings.html?category=accommodation">Stays</a><a href="listings.html?category=excursion">Discover</a><a href="listings.html?category=transfer">Transfers</a></div><div class="footer-col"><b>Plan</b><a href="listings.html">Browse listings</a><a href="#today">Today in Baa</a><a href="#routes">Travel guide</a></div><div class="footer-col"><b>Partners</b><a href="register.html">List your business</a><a href="login.html">Operator portal</a></div></div>
     <div class="credits"><strong>Prototype & image credits:</strong> Information on Baa Atoll's UNESCO Biosphere Reserve is based on UNESCO's Man and the Biosphere Programme. Island list is based on published Baa Atoll references. Prototype imagery links to online sources including Wikimedia Commons, WhereIsMaldives, Island Spa Retreats, Silver Bay Kamadhoo, Maldives Online Guide, IM Maldives, Huraa Island, Maldives Virtual Tour, Maldives Stays and Let's Travel More; images remain the property of their respective creators/licensors. Before commercial launch, replace non-open imagery with owned or explicitly licensed assets and verify all business, transport, price and availability data.</div>
   </div></footer>
 
@@ -285,8 +285,8 @@
        11. MOBILE NAVIGATION AND TOAST NOTIFICATION
        ===================================================== -->
 
-  <nav class="bottom-nav" aria-label="Mobile navigation"><a href="#islands">⌖<span>Explore</span></a><a href="listings.html?category=accommodation">⌂<span>Stay</span></a><a href="#today">◉<span>Travel</span></a><a href="listings.html?category=transfer">⇄<span>Travel</span></a><a href="register.html">＋<span>List</span></a></nav>
-  <div class="notice" id="notice">Prototype interaction — live data comes next.</div>
+  <nav class="bottom-nav" aria-label="Mobile navigation"><a href="#islands">⌖<span>Explore</span></a><a href="listings.html?category=accommodation">⌂<span>Stay</span></a><a href="listings.html?category=excursion">◉<span>Discover</span></a><a href="listings.html?category=transfer">⇄<span>Travel</span></a><a href="register.html">＋<span>List</span></a></nav>
+  <div class="notice" id="notice" role="status" aria-live="polite"></div>
   <!-- =====================================================
        12. PAGE INTERACTIONS
        ===================================================== -->
@@ -304,7 +304,9 @@
     document.getElementById('heroSearch').addEventListener('submit', (event) => {
       event.preventDefault();
       const island = document.getElementById('islandSelect').value;
-      const date = document.getElementById('travelDate').value;
+      const legacyDate = document.getElementById('travelDate');
+      if (!legacyDate) return; // The enhanced planner owns the form after initialization.
+      const date = legacyDate.value;
       const guests = document.getElementById('travelerSelect').value;
       const params = new URLSearchParams({ island, guests });
       if (date) params.set('date', date);
@@ -314,7 +316,8 @@
     // Route planner form
     document.getElementById('routeForm').addEventListener('submit', (event) => {
       event.preventDefault();
-      toast('Route search is ready for real transport schedules to be connected.');
+      if (document.getElementById('routeResults')) return;
+      toast('Route search is temporarily unavailable. Browse transport listings instead.');
     });
 
     // Swipeable island carousel controls
@@ -383,3 +386,4 @@
   <script type="module" src="assets/js/manta-planner.js"></script>
 </body>
 </html>
+

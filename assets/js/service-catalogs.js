@@ -37,3 +37,13 @@ export function listingKindLabel(listing){
   if(listing.listing_kind==='excursion_package'||listing.is_package)return'Excursion package';
   return String(listing.category||'service').replaceAll('_',' ');
 }
+
+
+// Canonical listing categories match the database enum. Keep public discovery,
+// multi-service operators, and calendars consistent rather than hiding services.
+export const LISTING_CATEGORIES=Object.freeze(['accommodation','transfer','excursion','diving','snorkelling','fishing','watersports','conservation_experience','community_experience','food_dining','other']);
+export const EXPERIENCE_CATEGORIES=Object.freeze(['excursion','diving','snorkelling','fishing','watersports','conservation_experience','community_experience']);
+export function supportsActivityFilters(category){return !category||category==='packages'||EXPERIENCE_CATEGORIES.includes(category);}
+export function isScheduledListing(category){return LISTING_CATEGORIES.includes(category)&&category!=='accommodation';}
+const BUSINESS_DEFAULT_LISTING=Object.freeze({guesthouse_hotel:'accommodation',speedboat_transfer:'transfer',snorkelling_excursion:'excursion',dive_centre:'diving',fishing_operator:'fishing',watersports_provider:'watersports',conservation_community:'conservation_experience',restaurant_cafe:'food_dining',other_tourism_service:'other'});
+export function defaultListingCategory(businessCategory){return BUSINESS_DEFAULT_LISTING[businessCategory]||'accommodation';}

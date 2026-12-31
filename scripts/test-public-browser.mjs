@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { browserLaunchOptions } from './browser-launch-options.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let localServer = null;
@@ -26,7 +27,7 @@ if (!baseUrl) {
   await new Promise((resolve) => localServer.listen(0, '127.0.0.1', resolve));
   baseUrl = `http://127.0.0.1:${localServer.address().port}`;
 }
-const browser = await chromium.launch({ channel: 'chrome', headless: true });
+const browser = await chromium.launch(browserLaunchOptions('chrome'));
 
 async function watchPage(context) {
   const page = await context.newPage();
@@ -104,3 +105,4 @@ try {
   await browser.close();
   if (localServer) await new Promise((resolve) => localServer.close(resolve));
 }
+

@@ -41,7 +41,7 @@ npm run test:browser:facilities
 npm run test:browser:marketplace
 ```
 
-The Operator V2 browser test exercises the current workspaces under Owner, Reservations, Content and Finance roles and fails on browser page errors. It also verifies the pending-business → verified-business switch on Listings without requiring a page refresh.
+The Operator V2 browser test exercises the current workspaces under Owner, Manager, Reservations, Content and Finance roles and fails on browser page errors. It also verifies the pending-business → verified-business switch on Listings without requiring a page refresh.
 
 ## Migration and deployment checks
 
@@ -264,3 +264,11 @@ Do not deploy an operator change merely because the page looks correct. A releas
 3. Operator V2 browser smoke tests pass,
 4. no unexpected browser console/page errors,
 5. live/staging inventory integrity checks remain clean.
+
+
+## Release regression additions
+
+- `npm run test:release` validates listing and operator category enums, excursion package controls, scheduled services and category-specific pricing. Included in `npm test`.
+- Marketplace browser tests cover 320, 375, 390, 430, 768, 1024, 1280, 1366 and 1920 px. An optional `CHROMIUM_EXECUTABLE_PATH` selects an installed runner; `VISIT_BAA_BROWSER_PROXY` may select an explicit QA proxy. Keep TLS verification enabled outside an isolated lab.
+- Run `supabase/tests/release_integrity_and_privileges_readonly.sql` on the authorized database. It verifies RLS, public view security, private storage, administrative privilege restrictions, inventory, references and monetary totals without writes.
+- Run the five rollback-only workflow scripts with dedicated QA fixtures. Concurrent booking, stress, destructive and real notification tests require an isolated staging database and test identities. A passing mock UI suite does not substitute for authenticated live testing.

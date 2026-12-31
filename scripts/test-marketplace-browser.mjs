@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { browserLaunchOptions } from './browser-launch-options.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const types = { '.html':'text/html', '.js':'text/javascript', '.css':'text/css', '.jpg':'image/jpeg', '.png':'image/png', '.svg':'image/svg+xml' };
@@ -23,7 +24,7 @@ const server = createServer(async (request, response) => {
 });
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 const baseUrl = `http://127.0.0.1:${server.address().port}`;
-const browser = await chromium.launch({ channel:'chrome', headless:true });
+const browser = await chromium.launch(browserLaunchOptions('chrome'));
 
 async function assertNoOverflow(page, label) {
   const dimensions = await page.evaluate(() => ({ viewport:window.innerWidth, document:document.documentElement.scrollWidth,offenders:[...document.querySelectorAll('body *')].filter((node)=>node.getBoundingClientRect().right>window.innerWidth+1||node.scrollWidth>node.clientWidth+1).slice(0,8).map((node)=>`${node.tagName.toLowerCase()}${node.id?`#${node.id}`:''}${node.className?`.${String(node.className).trim().replaceAll(/\s+/g,'.')}`:''}:right=${Math.round(node.getBoundingClientRect().right)},scroll=${node.scrollWidth},client=${node.clientWidth}`) }));
@@ -33,6 +34,7 @@ async function assertNoOverflow(page, label) {
 try {
   const homeContext = await browser.newContext({ viewport:{ width:1280, height:900 } });
   const homePage = await homeContext.newPage();
+  const homeErrors=[];homePage.on('pageerror',error=>homeErrors.push(error.message));
   await homePage.goto(`${baseUrl}/index.html`, { waitUntil:'networkidle' });
   const future = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
   const checkout = new Date(Date.parse(`${future}T12:00:00Z`) + 2 * 86400000).toISOString().slice(0, 10);
@@ -134,6 +136,7 @@ try {
   await Promise.all([homePage.waitForURL(/listings\.html\?/), homePage.locator('#heroSearch .searchbtn').click()]);
   const homeSearch = new URL(homePage.url()).searchParams;
   assert.equal(homeSearch.get('island'), 'Maalhos'); assert.equal(homeSearch.get('category'), 'accommodation'); assert.equal(homeSearch.get('checkin'), future); assert.equal(homeSearch.get('checkout'), checkout); assert.equal(homeSearch.get('adults'), '3');
+  assert.deepEqual(homeErrors,[],'Homepage and trip planner must not have runtime errors');
   await homeContext.close();
 
   const filterContext = await browser.newContext({ viewport:{ width:1280, height:900 } });
@@ -148,9 +151,18 @@ try {
   assert.equal(new URL(filterPage.url()).searchParams.get('facilities'),'Free Wi-Fi','the Free Wi-Fi filter must remain in the customer search');
   await filterPage.locator('#clearFilters').click();
   await filterPage.waitForFunction(() => document.querySelector('#listingsMessage').hidden && !new URL(location.href).searchParams.has('facilities'));
+  await filterPage.locator('#categoryFilter').selectOption('excursion');
+  await filterPage.waitForFunction(()=>new URL(location.href).searchParams.get('category')==='excursion');
+  assert.equal(await filterPage.locator('#listingTypeFilter').isVisible(),true,'package filter must be available');
+  await filterPage.locator('#listingTypeFilter').selectOption('packages');
+  await filterPage.waitForFunction(()=>new URL(location.href).searchParams.get('listingType')==='packages');
+  await filterPage.goto(baseUrl+'/listings.html?category=conservation_experience&listingType=individual',{waitUntil:'networkidle'});
+  assert.equal(await filterPage.locator('#categoryFilter').inputValue(),'conservation_experience');
+  assert.equal(await filterPage.locator('#listingTypeFilter').inputValue(),'individual');
   await filterPage.locator('#categoryFilter').selectOption('transfer');
   assert.equal(await filterPage.locator('label[for="adultsFilter"]').textContent(), 'Passengers');
   await filterPage.locator('#categoryFilter').selectOption('accommodation');
+  if(await filterPage.locator('#advancedFilters').isHidden()) await filterPage.locator('#toggleFilters').click();
   await filterPage.locator('#checkinFilter').fill(future);
   await filterPage.locator('#checkoutFilter').fill(checkout);
   await filterPage.locator('#applyFilters').click();
@@ -159,7 +171,7 @@ try {
   await filterContext.close();
 
   let listingId = '';
-  for (const width of [320,375,430,768,1280]) {
+  for (const width of [320,375,390,430,768,1024,1280,1366,1920]) {
     const context = await browser.newContext({ viewport:{ width, height:width < 700 ? 840 : 900 } });
     const page = await context.newPage(); const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
@@ -202,8 +214,9 @@ try {
   await assertNoOverflow(page, 'Traveler registration at 375px');
   assert.deepEqual(errors, [], errors.join('\n'));
   await context.close();
-  console.log(`Marketplace browser checks passed at 320, 375, 430, 768, and 1280px${listingId ? ' with a live listing detail' : ''}.`);
+  console.log(`Marketplace browser checks passed at 320, 375, 390, 430, 768, 1024, 1280, 1366 and 1920px${listingId ? ' with a live listing detail' : ''}.`);
 } finally {
   await browser.close();
   await new Promise((resolve) => server.close(resolve));
 }
+

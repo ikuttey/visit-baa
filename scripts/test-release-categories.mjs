@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {LISTING_CATEGORIES,EXPERIENCE_CATEGORIES,defaultListingCategory,isScheduledListing,supportsActivityFilters} from '../assets/js/service-catalogs.js';
+import {priceUnitsForCategory} from '../assets/js/pricing.js';
+const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
+const core=read('supabase/migrations/202608170001_core_schema.sql');
+const enumValues=[...core.match(/create type public\.listing_category as enum \(([\s\S]*?)\);/)[1].matchAll(/'([^']+)'/g)].map(m=>m[1]);
+assert.deepEqual([...LISTING_CATEGORIES].sort(),enumValues.sort(),'Shared categories match database enum');
+for(const [file,id] of [['operator-content.html','listingCategory'],['listings.html','categoryFilter']]){
+ const block=read(file).match(new RegExp('<select id="'+id+'"[^>]*>([\\s\\S]*?)</select>'))[1];
+ const values=[...block.matchAll(/<option value="([^"]+)"/g)].map(m=>m[1]);
+ assert.deepEqual(values.sort(),[...LISTING_CATEGORIES].sort(),file+' lists every supported category');
+}
+const operatorEnum=[...core.match(/create type public\.operator_category as enum \(([\s\S]*?)\);/)[1].matchAll(/'([^']+)'/g)].map(m=>m[1]);
+const businessOptions=read('operator-dashboard.html').match(/<select id="businessCategory"[^>]*>([\s\S]*?)<\/select>/)[1];
+assert.deepEqual([...businessOptions.matchAll(/<option value="([^"]+)"/g)].map(m=>m[1]).sort(),operatorEnum.sort());
+for(const category of operatorEnum)assert.ok(LISTING_CATEGORIES.includes(defaultListingCategory(category)));
+assert.ok(EXPERIENCE_CATEGORIES.includes('conservation_experience'));
+assert.ok(supportsActivityFilters('excursion'));
+assert.ok(supportsActivityFilters('conservation_experience'));
+assert.ok(!supportsActivityFilters('transfer'));
+assert.ok(!supportsActivityFilters('accommodation'));
+assert.ok(isScheduledListing('conservation_experience'));
+assert.ok(isScheduledListing('excursion'));
+assert.ok(isScheduledListing('transfer'));
+assert.ok(!isScheduledListing('accommodation'));
+assert.ok(!isScheduledListing('bogus'));
+assert.match(read('operator-content.html'),/<option value="excursion_package">Excursion package<\/option>/);
+assert.doesNotMatch(read('assets/js/public-listings.js'),/\.in\('category',\['accommodation','transfer'\]\)/);
+assert.doesNotMatch(read('assets/js/operator-content-v2.js'),/\.in\('category',\['accommodation','transfer'\]\)/);
+assert.equal(priceUnitsForCategory('accommodation')[0],'per_room_per_night');
+assert.equal(priceUnitsForCategory('transfer')[0],'per_person');
+assert.ok(priceUnitsForCategory('transfer').includes('per_transfer'));
+assert.ok(!priceUnitsForCategory('excursion').includes('per_transfer'));
+console.log('All-category discovery, operator onboarding, package controls, service calendar and price-unit regression checks passed.');

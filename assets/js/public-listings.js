@@ -5,7 +5,7 @@ import { POPULAR_FACILITIES } from './facilities-config.js';
 import { facilityQueryAliases } from './facilities-ui.js';
 import { availabilityLabel, nightsBetween, nonNegativeInteger, positiveInteger, quoteSummary, validDate } from './marketplace.js';
 import { calculateListingPrice, priceUnitLabel } from './pricing.js';
-import { listingKindLabel } from './service-catalogs.js';
+import { listingKindLabel, LISTING_CATEGORIES, EXPERIENCE_CATEGORIES, supportsActivityFilters } from './service-catalogs.js';
 
 const PAGE_SIZE = 12;
 const state = { listings: [], total: 0, page: 0, map: null, rooms: [], inventory: [], availability: [], eligibility: null, querySequence: 0,activityTypes:[] };
@@ -19,7 +19,7 @@ const sortFilter = document.getElementById('sortFilter');
 const advanced = document.getElementById('advancedFilters');
 const mapContainer = document.getElementById('listingMap');
 const today = new Date().toISOString().slice(0, 10);
-const ISLAND_SERVICE_TABS=[['','All'],['accommodation','Stay'],['transfer','Transport']];
+const ISLAND_SERVICE_TABS=[['','All'],['accommodation','Stay'],['excursion','Excursions'],['conservation_experience','Conservation'],['transfer','Transport']];
 
 function control(id) { return document.getElementById(id); }
 function renderIslandServiceTabs(){const host=control('islandServiceTabs');host.hidden=!islandFilter.value;clear(host);if(host.hidden)return;ISLAND_SERVICE_TABS.forEach(([value,label])=>{const button=createElement('button',{className:`service-tab${categoryFilter.value===value?' active':''}`,text:label,attrs:{type:'button'}});button.addEventListener('click',()=>{categoryFilter.value=value;renderFacilityFilters();toggleCategoryFields();renderIslandServiceTabs();loadResults();});host.append(button);});}
@@ -67,7 +67,9 @@ function toggleCategoryFields() {
   document.querySelector('label[for="adultsFilter"]').textContent = accommodation ? 'Adults' : (transfer ? 'Passengers' : 'Guests');
   document.querySelector('label[for="dateFilter"]').textContent = transfer ? 'Travel date' : 'Activity date';
   if (!accommodation) { control('childrenFilter').value = '0'; control('roomsFilter').value = '1'; }
-  control('listingTypeFilter').hidden=true; control('activityFilter').hidden=true; control('listingTypeFilter').value=''; control('activityFilter').value='';
+  const activityFilters=supportsActivityFilters(categoryFilter.value);
+  control('listingTypeFilter').hidden=!activityFilters;control('activityFilter').hidden=!activityFilters;
+  if(!activityFilters){control('listingTypeFilter').value='';control('activityFilter').value='';}
 }
 
 async function loadActivityCatalog(){
@@ -77,8 +79,9 @@ async function loadActivityCatalog(){
 function hydrateFromUrl() {
   const params = new URLSearchParams(location.search);
   islandFilter.value = params.get('island') || '';
-  categoryFilter.value = ['accommodation','transfer'].includes(params.get('category')) ? params.get('category') : '';
-  control('searchFilter').value=params.get('query')||'';control('listingTypeFilter').value='';control('activityFilter').value='';
+  const requestedCategory=params.get('category');
+  categoryFilter.value = LISTING_CATEGORIES.includes(requestedCategory) ? requestedCategory : (requestedCategory==='packages'?'excursion':'');
+  control('searchFilter').value=params.get('query')||'';control('listingTypeFilter').value=requestedCategory==='packages'?'packages':(params.get('listingType')||'');control('activityFilter').value=params.get('activity')||'';
   sortFilter.value = params.get('sort') || 'recommended';
   control('checkinFilter').value = params.get('checkin') || '';
   control('checkoutFilter').value = params.get('checkout') || '';
@@ -156,12 +159,12 @@ async function eligibleListingIds(search) {
 }
 
 function buildListingQuery(search, eligibleIds, { includePickup = true } = {}) {
-  let query = requirePublicSupabase().from('public_listings').select('*', { count: 'exact' }).in('category',['accommodation','transfer']);
+  let query = requirePublicSupabase().from('public_listings').select('*', { count: 'exact' });
   if (search.island) query = includePickup ? query.or(`island.eq.${search.island},pickup_location_names.cs.{"${search.island}"}`) : query.eq('island',search.island);
   if(search.category==='packages')query=query.eq('listing_kind','excursion_package');
   else if (search.category) query = query.eq('category', search.category);
   if(search.listingType==='packages')query=query.eq('listing_kind','excursion_package');
-  else if(search.listingType==='individual')query=query.neq('listing_kind','excursion_package');
+  else if(search.listingType==='individual')query=query.in('category',EXPERIENCE_CATEGORIES).neq('listing_kind','excursion_package');
   if(search.activity)query=query.contains('activity_type_slugs',[search.activity]);
   if(search.query){const term=search.query.replaceAll(/[,%()]/g,' ').trim();term.split(/\s+/).filter(Boolean).forEach((part)=>{query=query.ilike('search_text',`%${part}%`);});}
   if (search.category === 'accommodation' && (validDate(search.checkin) || validDate(search.date))) query = query.gte('maximum_guests', Math.ceil((search.adults + search.children) / search.rooms));
@@ -329,3 +332,4 @@ async function init() {
 }
 
 init();
+

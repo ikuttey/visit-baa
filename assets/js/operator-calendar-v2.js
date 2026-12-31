@@ -1,3 +1,4 @@
+import {isScheduledListing} from './service-catalogs.js';
 import {openDepartureBookings} from './operator-departure-bookings-v2.js';
 import { addDays, bindBusinessSwitcher, businessCan, fillBusinessSwitcher, formatMoney, initializeOperatorPage, localDateString, setPageMessage } from './operator-shell.js';
 
@@ -25,11 +26,12 @@ async function loadBusiness(){
   resetScheduleForm();
   state.rooms=[];state.ratePlans=[];state.roomInventory=[];state.rateCalendar=[];state.sessions=[];state.scheduleRules=[];listingSelect.value='';roomSelect.value='';ratePlanSelect.value='';state.listings=[];resetRoomEditor();
   if(state.business?.category==='speedboat_transfer')calendarMode.value='schedule';
-  else if(state.business?.category==='guesthouse_hotel')calendarMode.value='accommodation';
+  else calendarMode.value=state.business?.category==='guesthouse_hotel'?'accommodation':'schedule';
   if(!state.business){state.listings=[];renderSelectors();renderCalendar();return;}
   setPageMessage(message,'Loading calendar…','loading');
-  const {data,error}=await state.client.from('listings').select('id,title,category,status,is_active,currency,price,max_capacity').eq('business_id',state.business.id).order('title');
-  if(request!==state.businessRequest)return;if(error)throw error;state.listings=data||[];
+  const {data,error}=await state.client.from('listings').select('id,title,category,status,is_active,currency,price,max_capacity,revision_of_listing_id').eq('business_id',state.business.id).order('title');
+  if(request!==state.businessRequest)return;if(error)throw error;state.listings=(data||[]).filter(item=>!item.revision_of_listing_id);
+  if(!state.listings.some(item=>calendarMode.value==='accommodation'?item.category==='accommodation':isScheduledListing(item.category))){calendarMode.value=state.listings.some(item=>item.category==='accommodation')?'accommodation':'schedule';}
   const accommodationIds=state.listings.filter((x)=>x.category==='accommodation').map((x)=>x.id);
   state.rooms=[];state.ratePlans=[];
   if(accommodationIds.length){
@@ -42,9 +44,9 @@ async function loadBusiness(){
 
 function renderSelectors(){
   const mode=calendarMode.value;
-  const typed=['guesthouse_hotel','speedboat_transfer'].includes(state.business?.category);calendarMode.closest('.field').hidden=typed;calendarMode.disabled=typed;
+  calendarMode.closest('.field').hidden=false;calendarMode.disabled=!state.business;
   const previous=listingSelect.value;
-  const eligible=state.listings.filter((l)=>mode==='accommodation'?l.category==='accommodation':l.category==='transfer');
+  const eligible=state.listings.filter((l)=>mode==='accommodation'?l.category==='accommodation':isScheduledListing(l.category));
   listingSelect.replaceChildren();
   if(!eligible.length){listingSelect.append(new Option(mode==='accommodation'?'No accommodation listings':'No scheduled service listings',''));listingSelect.disabled=true;}else{eligible.forEach((l)=>listingSelect.append(new Option(`${l.title} — ${l.status.replaceAll('_',' ')}`,l.id)));listingSelect.disabled=false;listingSelect.value=eligible.some((l)=>l.id===previous)?previous:eligible[0].id;}
   refreshRoomRateSelectors();
@@ -59,8 +61,8 @@ function renderSelectors(){
   document.getElementById('saveCalendarRange').hidden=!roomMode;
   document.getElementById('saveCalendarRange').disabled=!canEdit||!selectedRoom();
   document.querySelector('#calendarForm a[href="operator-availability.html"]').hidden=!roomMode;
-  document.querySelector('#calendarEditorCard h2').textContent=roomMode?'Change room availability or price':'Manage transport departures';
-  document.querySelector('#calendarEditorCard .operator-work-card-head p').textContent=roomMode?'Choose a date in the calendar, or update a date range.':'Add recurring departures and edit individual dates in the calendar.';
+  document.querySelector('#calendarEditorCard h2').textContent=roomMode?'Change room availability or price':'Manage service schedules';
+  document.querySelector('#calendarEditorCard .operator-work-card-head p').textContent=roomMode?'Choose a date in the calendar, or update a date range.':'Add recurring sessions or departures and edit individual dates in the calendar.';
   listingSelect.disabled=!eligible.length;
   roomSelect.disabled=!roomMode||!selectedRoom();
   ratePlanSelect.disabled=!roomMode||!selectedRoom();
@@ -155,7 +157,7 @@ function renderCalendar(){
     if(!rooms.length){const tr=document.createElement('tr');const td=document.createElement('td');td.colSpan=days.length+1;td.className='empty-inline';td.textContent='Create room types in Listings before managing accommodation inventory.';tr.append(td);body.append(tr);}
   }else{
     const listing=selectedListing();const grouped=new Map();state.sessions.forEach((s)=>{const key=s.start_time||'Flexible';if(!grouped.has(key))grouped.set(key,[]);grouped.get(key).push(s);});
-    for(const [time,items] of grouped){const row=document.createElement('tr');const name=document.createElement('td');name.innerHTML=`<strong>${esc(listing?.title||'Service')}</strong><br><small>${time==='Flexible'?'Flexible time':time.slice(0,5)}</small>`;row.append(name);days.forEach((day)=>{const s=items.find((x)=>x.available_date===day);const td=document.createElement('td');if(!s){td.className='calendar-cell blocked';td.innerHTML='<strong>—</strong><small>No session</small>';}else{const available=Number(s.remaining_spaces);td.className=`calendar-cell ${s.is_blocked||s.stop_sell?'blocked':available===0?'sold':available<=2?'low':'open'}`;td.innerHTML=`<strong>${available}</strong><small>of ${s.sellable_capacity??s.max_capacity}</small><small>VB ${Number(s.booked_spaces||0)} · ext ${Number(s.external_booked_spaces||0)}</small><small>${s.is_blocked||s.stop_sell?'Closed':'Open'}</small>`;const edit=document.createElement('button');edit.type='button';edit.className='button small secondary';edit.textContent='Edit';edit.disabled=!businessCan(state.business,'calendar')||!s.schedule_rule_id||s.available_date<localDateString()||!state.scheduleRules.some(r=>r.id===s.schedule_rule_id&&r.is_active);edit.addEventListener('click',()=>editDeparture(s).catch(e=>setPageMessage(message,e.message,'error')));td.append(edit);if(businessCan(state.business,'reservations')){const bookings=document.createElement('button');bookings.type='button';bookings.className='button small secondary';bookings.textContent='Bookings';bookings.setAttribute('aria-label','Bookings '+s.available_date+' '+(s.start_time?.slice(0,5)||'Flexible'));bookings.addEventListener('click',()=>openDepartureBookings({client:state.client,session:s,business:state.business,onChange:loadCalendarData}).catch(e=>setPageMessage(message,e.message,'error')));td.append(bookings);}}row.append(td);});body.append(row);}
+    for(const [time,items] of grouped){const row=document.createElement('tr');const name=document.createElement('td');name.innerHTML=`<strong>${esc(listing?.title||'Service')}</strong><br><small>${time==='Flexible'?'Flexible time':time.slice(0,5)}</small>`;row.append(name);days.forEach((day)=>{const s=items.find((x)=>x.available_date===day);const td=document.createElement('td');if(!s){td.className='calendar-cell blocked';td.innerHTML='<strong>—</strong><small>No session</small>';}else{const available=Number(s.remaining_spaces);td.className=`calendar-cell ${s.is_blocked||s.stop_sell?'blocked':available===0?'sold':available<=2?'low':'open'}`;td.innerHTML=`<strong>${available}</strong><small>of ${s.sellable_capacity??s.max_capacity}</small><small>VB ${Number(s.booked_spaces||0)} · ext ${Number(s.external_booked_spaces||0)}</small><small>${s.is_blocked||s.stop_sell?'Closed':'Open'}</small>`;const edit=document.createElement('button');edit.type='button';edit.className='button small secondary';edit.textContent='Edit';edit.disabled=!businessCan(state.business,'calendar')||!s.schedule_rule_id||s.available_date<localDateString()||!state.scheduleRules.some(r=>r.id===s.schedule_rule_id&&r.is_active);edit.addEventListener('click',()=>editDeparture(s).catch(e=>setPageMessage(message,e.message,'error')));td.append(edit);if(listing?.category==='transfer'&&businessCan(state.business,'reservations')){const bookings=document.createElement('button');bookings.type='button';bookings.className='button small secondary';bookings.textContent='Bookings';bookings.setAttribute('aria-label','Bookings '+s.available_date+' '+(s.start_time?.slice(0,5)||'Flexible'));bookings.addEventListener('click',()=>openDepartureBookings({client:state.client,session:s,business:state.business,onChange:loadCalendarData}).catch(e=>setPageMessage(message,e.message,'error')));td.append(bookings);}}row.append(td);});body.append(row);}
     if(!grouped.size){const tr=document.createElement('tr');const td=document.createElement('td');td.colSpan=days.length+1;td.className='empty-inline';td.textContent='No sessions generated for this month. Add a recurring schedule and generate the calendar.';tr.append(td);body.append(tr);}
   }
   table.append(body);container.append(table);

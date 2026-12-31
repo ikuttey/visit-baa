@@ -8,13 +8,13 @@ export const PRICE_UNIT_LABELS=Object.freeze({
 
 export const ALL_PRICE_UNITS=Object.freeze([
   'per_person','per_adult','per_child','per_infant','per_group','per_booking','per_trip','per_package','per_boat','per_vehicle',
-  'per_direction','per_transfer','per_hour','per_day','per_night','per_session','per_dive','per_item','per_set','per_room','fixed','price_on_request'
+  'per_direction','per_transfer','per_leg','per_hour','per_day','per_night','per_session','per_dive','per_item','per_set','per_room','fixed','price_on_request'
 ]);
 
 export const CATEGORY_PRICE_UNITS=Object.freeze({
   accommodation:['per_room_per_night','per_property_per_night','per_person_per_night','fixed_stay','per_room','per_night','per_day','price_on_request'],
-  transfer:['per_person','per_adult','per_child','per_infant','per_booking','per_trip','per_boat','per_vehicle','per_direction','fixed','price_on_request'],
-  activity:ALL_PRICE_UNITS
+  transfer:['per_person','per_adult','per_child','per_infant','per_booking','per_trip','per_boat','per_vehicle','per_direction','per_leg','per_transfer','fixed','price_on_request'],
+  activity:ALL_PRICE_UNITS.filter(unit=>unit!=='per_transfer')
 });
 
 export const COMPONENT_PRESETS=Object.freeze([
@@ -170,3 +170,4 @@ export function calculatePromotionDiscount(promotions,subtotal,{stayDate,ratePla
   const useStack=stack>best;
   return{discount:Math.min(amount,Math.round((Math.max(best,stack)+Number.EPSILON)*100)/100),offers:useStack?stackOffers:bestOffer?[bestOffer]:[]};
 }
+

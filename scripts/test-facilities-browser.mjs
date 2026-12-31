@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { browserLaunchOptions } from './browser-launch-options.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const types = { '.css': 'text/css', '.js': 'text/javascript' };
@@ -34,7 +35,7 @@ const server = createServer(async (request, response) => {
 
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 const address = server.address();
-const browser = await chromium.launch({ channel: 'chrome', headless: true });
+const browser = await chromium.launch(browserLaunchOptions('chrome'));
 
 try {
   const context = await browser.newContext({ viewport: { width: 375, height: 812 } });
@@ -119,3 +120,4 @@ try {
   await browser.close();
   await new Promise((resolve) => server.close(resolve));
 }
+

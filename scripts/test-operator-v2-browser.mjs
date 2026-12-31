@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { browserLaunchOptions } from './browser-launch-options.mjs';
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.png':'image/png','.svg':'image/svg+xml'};
@@ -18,7 +19,7 @@ const businesses=${twoBusinesses?'[pending,verified]':'[verified]'};
 const fixture=${JSON.stringify(fixture)};
 window.__operatorTestCalls=[];
 const today=new Date();const day=new Date(today.getTime()-today.getTimezoneOffset()*60000).toISOString().slice(0,10);
-if(fixture==='transport')verified.category='speedboat_transfer';
+if(fixture==='transport')verified.category='speedboat_transfer';if(fixture==='experiences')verified.category='snorkelling_excursion';
 const rows={
  user_roles:[{user_id:user.id,role:'operator'}],businesses,
  listings:[],accommodation_rooms:[],room_rate_plans:[],room_availability:[],room_rate_calendar:[],availability:[],listing_schedule_rules:[],listing_schedule_exceptions:[],
@@ -36,6 +37,9 @@ if(fixture==='rooms'){
  rows.room_rate_plans=[{id:'rate-b',room_id:'room-b',name:'Breakfast',pricing_mode:'fixed',nightly_price:140,is_active:true}];
  rows.room_availability=[{room_id:'room-b',available_date:day,sellable_quantity:3,available_quantity:2,held_quantity:1,booked_quantity:0,external_booked_quantity:0,price_override:125,minimum_stay:2,stop_sell:false,is_blocked:false}];
  rows.room_rate_calendar=[{room_id:'room-b',rate_plan_id:'rate-b',available_date:day,price_override:155,minimum_stay:3,stop_sell:true}];
+}
+if(fixture==='experiences'){
+ rows.listings=[{id:'experience-a',business_id:verified.id,title:'Test excursion',category:'excursion',status:'published',currency:'USD'},{id:'experience-b',business_id:verified.id,title:'Test conservation',category:'conservation_experience',status:'published',currency:'USD'},{id:'revision',business_id:verified.id,title:'Pending revision',category:'excursion',status:'draft',revision_of_listing_id:'experience-a',currency:'USD'}];
 }
 if(fixture==='transport'){
  rows.listings=[{id:'route-a',business_id:verified.id,title:'Test transfer',category:'transfer',status:'published',currency:'USD'}];
@@ -68,18 +72,19 @@ const client={
 export const supabase=client;export const publicSupabase=client;export const isSupabaseConfigured=true;export function requireSupabase(){return client}export function requirePublicSupabase(){return client}export function showConfigurationNotice(){return false}export function siteUrl(v=''){return v}
 `;}
 
-const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.CHROMIUM_EXECUTABLE_PATH}:{})});
+const browser=await chromium.launch(browserLaunchOptions());
 const base=`http://127.0.0.1:${server.address().port}`;
 async function openWorkspace(pageName,role){const page=await browser.newPage({viewport:{width:1280,height:900}});const errors=[];page.on('pageerror',(e)=>errors.push(e.message));await page.route(/\/assets\/js\/supabase-client\.js$/,route=>route.fulfill({contentType:'text/javascript',body:mockModule(role,false)}));await page.route('https://cdn.jsdelivr.net/**',route=>route.fulfill({contentType:'text/javascript',body:'window.supabase=window.supabase||{};'}));const response=await page.goto(`${base}/${pageName}`,{waitUntil:'networkidle'});assert.equal(response.status(),200,`${pageName} should load`);assert.equal(await page.locator('.operator-v2-shell').count(),1,`${pageName} must render the V2 shell`);assert.deepEqual(errors,[],`${pageName} page errors:\n${errors.join('\n')}`);await page.close();}
 
 try{
   const ownerPages=['operator-overview.html','operator-dashboard.html','operator-content.html','operator-calendar.html','operator-reservations.html','operator-rates.html','operator-inbox.html','operator-reviews.html','operator-analytics.html','operator-settings.html','operator-availability.html','operator-payments.html','operator-more.html'];
   for(const page of ownerPages)await openWorkspace(page,'owner');
+  for(const page of ['operator-overview.html','operator-content.html','operator-calendar.html','operator-reservations.html','operator-inbox.html','operator-payments.html'])await openWorkspace(page,'manager');
   for(const page of ['operator-overview.html','operator-calendar.html','operator-reservations.html','operator-inbox.html','operator-availability.html','operator-analytics.html'])await openWorkspace(page,'reservations');
   for(const page of ['operator-overview.html','operator-content.html','operator-rates.html','operator-settings.html'])await openWorkspace(page,'content');
   for(const page of ['operator-overview.html','operator-payments.html','operator-analytics.html','operator-settings.html'])await openWorkspace(page,'finance');
 
-  const page=await browser.newPage({viewport:{width:390,height:844}});const errors=[];page.on('pageerror',(e)=>errors.push(e.message));await page.route(/\/assets\/js\/supabase-client\.js$/,route=>route.fulfill({contentType:'text/javascript',body:mockModule('owner',true)}));await page.route('https://cdn.jsdelivr.net/**',route=>route.fulfill({contentType:'text/javascript',body:'window.supabase=window.supabase||{};'}));await page.addInitScript(()=>localStorage.setItem('baa_operator_business_id','00000000-0000-4000-8000-000000000011'));await page.goto(`${base}/operator-content.html`,{waitUntil:'networkidle'});assert.equal(await page.locator('#newListing').isDisabled(),true,'pending business must keep New listing disabled');await page.locator('#businessSwitcher').selectOption('00000000-0000-4000-8000-000000000010');await page.waitForFunction(()=>!document.querySelector('#newListing').disabled);assert.equal(await page.locator('#advancedListingActivityPanel').count(),1,'advanced listing UI must stay loaded after business switch');await page.locator('#newListing').click();const categories=await page.locator('#listingCategory option').evaluateAll(options=>options.map(option=>option.value).filter(Boolean));assert.deepEqual(categories.sort(),['accommodation','transfer'],'only accommodation and transfer may be offered');await page.locator('#listingCategory').selectOption('accommodation');await page.locator('#listingCategory').selectOption('transfer');assert.equal(await page.locator('#priceComponentPanel').count(),1,'separate-charge editor must be available');const dims=await page.evaluate(()=>({viewport:innerWidth,document:document.documentElement.scrollWidth}));assert.ok(dims.document<=dims.viewport+2,`mobile Listings overflows (${dims.document}/${dims.viewport})`);assert.deepEqual(errors,[],errors.join('\n'));await page.close();
+  const page=await browser.newPage({viewport:{width:390,height:844}});const errors=[];page.on('pageerror',(e)=>errors.push(e.message));await page.route(/\/assets\/js\/supabase-client\.js$/,route=>route.fulfill({contentType:'text/javascript',body:mockModule('owner',true)}));await page.route('https://cdn.jsdelivr.net/**',route=>route.fulfill({contentType:'text/javascript',body:'window.supabase=window.supabase||{};'}));await page.addInitScript(()=>localStorage.setItem('baa_operator_business_id','00000000-0000-4000-8000-000000000011'));await page.goto(`${base}/operator-content.html`,{waitUntil:'networkidle'});assert.equal(await page.locator('#newListing').isDisabled(),true,'pending business must keep New listing disabled');await page.locator('#businessSwitcher').selectOption('00000000-0000-4000-8000-000000000010');await page.waitForFunction(()=>!document.querySelector('#newListing').disabled);assert.equal(await page.locator('#advancedListingActivityPanel').count(),1,'advanced listing UI must stay loaded after business switch');await page.locator('#newListing').click();assert.equal(await page.locator('#listingPriceUnit').inputValue(),'per_room_per_night','new accommodation must use a valid nightly price unit');const categories=await page.locator('#listingCategory option').evaluateAll(options=>options.map(option=>option.value).filter(Boolean));assert.deepEqual(categories.sort(),['accommodation','community_experience','conservation_experience','diving','excursion','fishing','food_dining','other','snorkelling','transfer','watersports'],'all database listing categories must be offered');await page.locator('#listingCategory').selectOption('excursion');await page.locator('#listingKind').selectOption('excursion_package');await page.locator('#editorTabs [data-section=service]').click();assert.equal(await page.locator('#packageFields').isVisible(),true,'excursion package fields must be reachable');assert.ok(await page.locator('[name=listingActivity]').count()>=2,'structured activities must be available');await page.locator('#editorTabs [data-section=core]').click();await page.locator('#listingCategory').selectOption('conservation_experience');assert.equal(await page.locator('#listingKind').inputValue(),'standard');await page.locator('#listingCategory').selectOption('accommodation');await page.locator('#listingCategory').selectOption('transfer');assert.equal(await page.locator('#listingPriceUnit').inputValue(),'per_person','transfer defaults to a valid per-person price');assert.equal(await page.locator('#priceComponentPanel').count(),1,'separate-charge editor must be available');const dims=await page.evaluate(()=>({viewport:innerWidth,document:document.documentElement.scrollWidth}));assert.ok(dims.document<=dims.viewport+2,`mobile Listings overflows (${dims.document}/${dims.viewport})`);assert.deepEqual(errors,[],errors.join('\n'));await page.close();
 
   for(const pageName of ownerPages){
     const p=await browser.newPage({viewport:{width:390,height:844}});const errors=[];p.on('pageerror',e=>errors.push(e.message));await p.route(/\/assets\/js\/supabase-client\.js$/,route=>route.fulfill({contentType:'text/javascript',body:mockModule('owner',false)}));await p.route('https://cdn.jsdelivr.net/**',route=>route.fulfill({contentType:'text/javascript',body:'window.supabase=window.supabase||{};'}));await p.goto(base+'/'+pageName,{waitUntil:'networkidle'});
@@ -93,6 +98,14 @@ try{
     await p.route(/\/assets\/js\/supabase-client\.js$/,route=>route.fulfill({contentType:'text/javascript',body:mockModule('owner',false,fixture)}));
     await p.route('https://cdn.jsdelivr.net/**',route=>route.fulfill({contentType:'text/javascript',body:'window.supabase=window.supabase||{};'}));
     await p.goto(base+'/operator-calendar.html',{waitUntil:'networkidle'});return {p,errors};
+  }
+  {
+    const {p,errors}=await fixturePage('experiences');
+    assert.equal(await p.locator('#calendarMode').inputValue(),'schedule');
+    const listings=await p.locator('#listingSelect option').evaluateAll(options=>options.map(o=>o.value));
+    assert.deepEqual(listings.sort(),['experience-a','experience-b'],'service calendars include excursions and conservation, not draft revisions');
+    await p.locator('#listingSelect').selectOption('experience-b');
+    assert.deepEqual(errors,[],errors.join('\n'));await p.close();
   }
   {
     const {p,errors}=await fixturePage('rooms');
@@ -158,3 +171,4 @@ try{
   }
   console.log('Operator V2 browser smoke tests passed for Owner, Reservations, Content and Finance roles.');
 }finally{await browser.close();await new Promise((resolve)=>server.close(resolve));}
+
