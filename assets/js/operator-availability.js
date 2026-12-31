@@ -1,3 +1,4 @@
+import { maldivesToday } from './maldives-date.js';
 import { bindBusinessSwitcher, initializeOperatorPage, setPageMessage } from './operator-shell.js';
 
 const state={client:null,user:null,businesses:[],business:null,listings:[],rooms:[],externalBookings:[]};
@@ -67,7 +68,7 @@ async function cancelExternal(id){
 function bind(){listingSelect.addEventListener('change',fillRooms);form.addEventListener('submit',saveExternal);document.getElementById('refreshButton').addEventListener('click',loadBusinessData);}
 
 async function init(){
-  try{const base=await initializeOperatorPage('external');Object.assign(state,base);bindBusinessSwitcher(businessSwitcher,state,loadBusinessData);bind();const today=new Date();const local=new Date(today.getTime()-today.getTimezoneOffset()*60000).toISOString().slice(0,10);document.getElementById('externalCheckIn').min=local;document.getElementById('externalCheckOut').min=local;await loadBusinessData();}
+  try{const base=await initializeOperatorPage('external');Object.assign(state,base);bindBusinessSwitcher(businessSwitcher,state,loadBusinessData);bind();const local=maldivesToday();document.getElementById('externalCheckIn').min=local;document.getElementById('externalCheckOut').min=local;await loadBusinessData();}
   catch(error){setPageMessage(message,error.message||'Could not open external bookings.','error');}
 }
 init();

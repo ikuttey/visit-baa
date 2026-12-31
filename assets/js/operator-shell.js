@@ -1,3 +1,4 @@
+import { maldivesToday,addCalendarDays } from './maldives-date.js';
 import { requireSupabase } from './supabase-client.js';
 import { logout, requireOperator } from './auth.js';
 
@@ -41,7 +42,8 @@ export async function initializeOperatorPage(active='overview'){
 
 export function bindBusinessSwitcher(select,state,onChange){if(!select)return;fillBusinessSwitcher(select,state.businesses,state.business);select.addEventListener('change',async()=>{state.business=state.businesses.find((item)=>item.id===select.value)||null;if(state.business)rememberBusiness(state.business.id);else localStorage.removeItem('baa_operator_business_id');installOperatorNavigation(document.body.dataset.operatorPage||'overview',state.business);await onChange?.(state.business);});}
 export function formatMoney(value,currency='USD'){if(value==null||Number.isNaN(Number(value)))return'—';try{return new Intl.NumberFormat('en-US',{style:'currency',currency}).format(Number(value));}catch{return`${currency} ${Number(value).toFixed(2)}`;}}
-export function localDateString(date=new Date()){const local=new Date(date.getTime()-date.getTimezoneOffset()*60000);return local.toISOString().slice(0,10);}
-export function addDays(dateString,days){const d=new Date(`${dateString}T12:00:00`);d.setDate(d.getDate()+days);return localDateString(d);}
+// Preserve the existing workspace API, but resolve all 'today' values in Maldives.
+export const localDateString=maldivesToday;
+export const addDays=addCalendarDays;
 export function setPageMessage(node,text='',kind=''){if(!node)return;if(kind==='error'){const raw=String(text||'');if(/row.level security|permission denied|42501/i.test(raw))text='You do not have permission for this action. Check your business approval or staff access.';else if(/failed to fetch|networkerror|network request failed/i.test(raw))text='Connection failed. Check your internet connection and try again.';else if(/duplicate key|unique constraint/i.test(raw))text='This record already exists. Open the existing record to edit it.';else if(/jwt expired|session missing/i.test(raw))text='Your session has expired. Sign in again.';}node.setAttribute('role',kind==='error'?'alert':'status');node.textContent=text;node.hidden=!text;node.className=`message${kind?` ${kind}`:''}`;}
 export function debounce(fn,delay=250){let timer;return(...args)=>{clearTimeout(timer);timer=setTimeout(()=>fn(...args),delay);};}

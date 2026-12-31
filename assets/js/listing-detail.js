@@ -1,3 +1,4 @@
+import { maldivesToday } from './maldives-date.js';
 import { roomDisplayName } from './pricing.js';
 import { requirePublicSupabase, requireSupabase, showConfigurationNotice, siteUrl } from './supabase-client.js';
 import { signedPublicImageUrl } from './storage.js';
@@ -226,7 +227,7 @@ function populateBookingForm() {
   control('checkOutDate').required = accommodation;
   control('requestedDateLabel').textContent = accommodation ? 'Check-in' : (state.listing.category === 'transfer' ? 'Travel date' : 'Activity date');
   control('guestCountLabel').textContent = accommodation ? 'Adults' : (state.listing.category === 'transfer' ? 'Passengers' : 'Guests');
-  control('requestedDate').min = new Date().toISOString().slice(0,10); control('checkOutDate').min = control('requestedDate').min;
+  control('requestedDate').min = maldivesToday(); control('checkOutDate').min = control('requestedDate').min;
   control('requestedDate').value = accommodation ? (params.get('checkin') || '') : (params.get('date') || '');
   control('checkOutDate').value = params.get('checkout') || '';
   control('guestCount').value = params.get('adults') || params.get('guests') || '1';

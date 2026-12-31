@@ -1,3 +1,4 @@
+import { maldivesToday } from './maldives-date.js';
 import { requirePublicSupabase, requireSupabase, showConfigurationNotice } from './supabase-client.js';
 import { clear, createElement, emptyState, formatMoney, setMessage, statusLabel } from './ui.js';
 import { renderPublicListingMedia } from './public-media.js';
@@ -18,7 +19,6 @@ const categoryFilter = document.getElementById('categoryFilter');
 const sortFilter = document.getElementById('sortFilter');
 const advanced = document.getElementById('advancedFilters');
 const mapContainer = document.getElementById('listingMap');
-const today = new Date().toISOString().slice(0, 10);
 const ISLAND_SERVICE_TABS=[['','All'],['accommodation','Stay'],['excursion','Excursions'],['conservation_experience','Conservation'],['transfer','Transport']];
 
 function control(id) { return document.getElementById(id); }
@@ -91,7 +91,7 @@ function hydrateFromUrl() {
   control('roomsFilter').value = params.get('rooms') || '1';
   control('minPriceFilter').value = params.get('minPrice') || '';
   control('maxPriceFilter').value = params.get('maxPrice') || '';
-  ['checkinFilter','checkoutFilter','dateFilter'].forEach((id) => { control(id).min = today; });
+  ['checkinFilter','checkoutFilter','dateFilter'].forEach((id) => { control(id).min = maldivesToday(); });
   renderFacilityFilters((params.get('facilities') || '').split('|').filter(Boolean));
   toggleCategoryFields();
 }
@@ -210,7 +210,7 @@ async function loadAvailabilityMeta(search) {
   const ids = state.listings.filter((listing) => listing.category !== 'accommodation').map((listing) => listing.id);
   if (!ids.length) return;
   let query = requirePublicSupabase().from('public_availability').select('*').in('listing_id', ids);
-  query = validDate(search.date) ? query.eq('available_date', search.date) : query.gte('available_date', today).limit(200);
+  query = validDate(search.date) ? query.eq('available_date', search.date) : query.gte('available_date', maldivesToday()).limit(200);
   const { data, error } = await query.order('available_date').order('start_time');
   if (error) throw error;
   state.availability = data || [];

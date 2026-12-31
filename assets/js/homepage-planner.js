@@ -1,3 +1,4 @@
+import { maldivesToday } from './maldives-date.js';
 import { nightsBetween } from './marketplace.js';
 import { minutesToTime } from './route-planner.js';
 import { loadTransferNetwork, searchTransferRoutes } from './transfer-service.js';
@@ -29,7 +30,7 @@ function setupHomepageControls() {
 
 setupHomepageControls();
 
-const today = new Date().toISOString().slice(0, 10);
+const today = maldivesToday();
 const whenButton = document.getElementById('whenButton');
 const whenDialog = document.getElementById('whenDialog');
 const checkin = document.getElementById('heroCheckin');
@@ -69,7 +70,7 @@ function setSearchMode(mode) {
 whenButton.addEventListener('click', () => whenDialog.showModal());
 document.getElementById('closeWhenDialog').addEventListener('click', () => whenDialog.close());
 document.querySelectorAll('[data-when-mode]').forEach((button) => button.addEventListener('click', () => setSearchMode(button.dataset.whenMode)));
-checkin.addEventListener('change', () => { checkout.min = checkin.value || today; if (checkout.value && checkout.value <= checkin.value) checkout.value = ''; renderWhenLabel(); });
+checkin.addEventListener('change', () => { checkout.min = checkin.value || maldivesToday(); if (checkout.value && checkout.value <= checkin.value) checkout.value = ''; renderWhenLabel(); });
 [checkout, singleDate].forEach((input) => input.addEventListener('change', renderWhenLabel));
 document.getElementById('applyWhen').addEventListener('click', () => {
   if (searchMode === 'stay' && (!checkin.value || !checkout.value || nightsBetween(checkin.value, checkout.value) < 1)) return checkin.reportValidity();

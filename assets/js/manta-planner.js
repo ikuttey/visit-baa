@@ -1,3 +1,4 @@
+import { maldivesToday } from './maldives-date.js';
 import { nightsBetween } from './marketplace.js';
 import { applyMantaOverride, normalizeSimpleAnswers, ROOM_PREFERENCES, STAY_PREFERENCES } from './manta-preferences.js?v=published-activity-1';
 
@@ -105,7 +106,7 @@ function renderIsland(){
 
 function renderDates(){
   question.append(assistant('When will you arrive and leave?'));
-  const today=new Date().toISOString().slice(0,10);
+  const today=maldivesToday();
   const start=el('input',{attrs:{type:'date',min:today,value:state.answers.startDate,'aria-label':'Arrival date'}});
   const end=el('input',{attrs:{type:'date',min:state.answers.startDate||today,value:state.answers.endDate,'aria-label':'Departure date'}});
   const nights=el('strong',{className:'manta-nights'});

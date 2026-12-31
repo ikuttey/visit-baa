@@ -1,3 +1,4 @@
+import { maldivesToday } from './maldives-date.js';
 export const PRICE_UNIT_LABELS=Object.freeze({
   per_room_per_night:'Per room per night',per_property_per_night:'Per property per night',per_person_per_night:'Per person per night',fixed_stay:'Fixed stay total',
   per_person:'Per person',per_adult:'Per adult',per_child:'Per child',per_infant:'Per infant',per_group:'Per group',per_booking:'Per booking',
@@ -146,7 +147,7 @@ export function effectiveRoomNightlyPrice(room,rate=null,{date=null,partySize=nu
 
 /** Match private.calculate_promotion_discount: only eligible offers, and the
  * better of the best single offer or the sum of stackable offers. */
-export function calculatePromotionDiscount(promotions,subtotal,{stayDate,ratePlanId=null,nights=1,bookingDate=new Date().toISOString().slice(0,10)}={}){
+export function calculatePromotionDiscount(promotions,subtotal,{stayDate,ratePlanId=null,nights=1,bookingDate=maldivesToday()}={}){
   const noDiscount={discount:0,offers:[]};
   const amount=Number(subtotal);
   const dateValue=value=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(value||''))return NaN;const date=new Date(value+'T00:00:00Z');return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===value?date.getTime():NaN;};

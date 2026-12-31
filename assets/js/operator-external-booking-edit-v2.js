@@ -1,3 +1,4 @@
+import { maldivesToday } from './maldives-date.js';
 import { requireSupabase } from './supabase-client.js';
 
 const client=requireSupabase();
@@ -9,7 +10,7 @@ let cancelButton=null;
 
 function setMessage(text='',kind=''){if(!message)return;message.textContent=text;message.hidden=!text;message.className=`message${kind?` ${kind}`:''}`;}
 function submitButton(){return document.getElementById('saveExternalBooking');}
-function resetEdit(){editId='';const button=submitButton();if(button){button.textContent='Add booking & block inventory';button.disabled=false;}cancelButton?.remove();cancelButton=null;form?.reset();const today=new Date();const local=new Date(today.getTime()-today.getTimezoneOffset()*60000).toISOString().slice(0,10);document.getElementById('externalCheckIn').min=local;document.getElementById('externalCheckOut').min=local;document.getElementById('externalListing')?.dispatchEvent(new Event('change',{bubbles:true}));}
+function resetEdit(){editId='';const button=submitButton();if(button){button.textContent='Add booking & block inventory';button.disabled=false;}cancelButton?.remove();cancelButton=null;form?.reset();const local=maldivesToday();document.getElementById('externalCheckIn').min=local;document.getElementById('externalCheckOut').min=local;document.getElementById('externalListing')?.dispatchEvent(new Event('change',{bubbles:true}));}
 
 async function startEdit(id){
   const {data,error}=await client.from('external_accommodation_bookings').select('*').eq('id',id).maybeSingle();if(error)throw error;if(!data)throw new Error('External booking not found.');
