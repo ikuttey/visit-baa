@@ -272,3 +272,9 @@ Do not deploy an operator change merely because the page looks correct. A releas
 - Marketplace browser tests cover 320, 375, 390, 430, 768, 1024, 1280, 1366 and 1920 px. An optional `CHROMIUM_EXECUTABLE_PATH` selects an installed runner; `VISIT_BAA_BROWSER_PROXY` may select an explicit QA proxy. Keep TLS verification enabled outside an isolated lab.
 - Run `supabase/tests/release_integrity_and_privileges_readonly.sql` on the authorized database. It verifies RLS, public view security, private storage, administrative privilege restrictions, inventory, references and monetary totals without writes.
 - Run the five rollback-only workflow scripts with dedicated QA fixtures. Concurrent booking, stress, destructive and real notification tests require an isolated staging database and test identities. A passing mock UI suite does not substitute for authenticated live testing.
+
+### Optional safe live smoke (no outbound mutations)
+
+Set `VISIT_BAA_QA_URL` to the authorized deployed site URL ending in a slash, then run `npm run test:browser:live-public-readonly` and `npm run test:browser:live-auth-validation`. The scripts block all mutating requests; the public smoke also allows the narrowly scoped POST used to obtain read-only signed catalogue media URLs. They never submit a real account, payment or reservation. Optionally set `VISIT_BAA_QA_EXPECTED_COUNTS` to a JSON object of known category totals from an authorized catalogue query; do not hardcode production data into CI. Treat captured network timings as runner-specific, not a live-user performance benchmark.
+
+Run `supabase/tests/operator_role_isolation_rollback.sql` with dedicated QA fixtures to exercise owner/staff visibility, permission boundaries and revocation.
