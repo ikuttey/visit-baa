@@ -1,5 +1,5 @@
-import { applyRecommendationMode, loadPlannerAvailability, loadPlannerData, plannerDraftPayload, recalculateJourney, searchTripJourney } from './trip-planner-service.js';
-import { applyMantaOverride, normalizeSimpleAnswers } from './manta-preferences.js';
+import { applyRecommendationMode, loadPlannerAvailability, loadPlannerData, plannerDraftPayload, recalculateJourney, searchTripJourney } from './trip-planner-service.js?v=published-activity-1';
+import { applyMantaOverride, normalizeSimpleAnswers } from './manta-preferences.js?v=published-activity-1';
 import { requireSupabase } from './supabase-client.js';
 import { signedPublicImageUrl } from './storage.js';
 

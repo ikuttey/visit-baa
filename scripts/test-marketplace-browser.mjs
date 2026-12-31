@@ -79,8 +79,17 @@ try {
   await homePage.getByRole('button',{name:/Comfort/}).click();
   await homePage.locator('.manta-question-footer').getByRole('button',{name:'Continue'}).click();
   await homePage.getByText('What would you like to do?',{exact:true}).waitFor();
-  assert.equal(await homePage.locator('.manta-question .manta-choice-card').count(),15,'the complete activity catalog must appear independently of listings');
-  await homePage.getByRole('button',{name:/Beach and relaxation/}).click();
+  const publishedTypes=await homePage.evaluate(async()=>{
+    const {loadPlannerData}=await import('/assets/js/trip-planner-service.js?v=published-activity-1');
+    const {listingMatchesActivityType}=await import('/assets/js/planner-catalogs.js');
+    const data=await loadPlannerData();
+    return data.activityTypes.filter(type=>data.listings.some(listing=>!['accommodation','transfer'].includes(listing.category)&&(listing.listing_kind==='excursion_package'?(listing.activity_type_slugs||[]).includes(type.slug):listingMatchesActivityType(listing,type)))).map(type=>type.name);
+  });
+  const shownTypes=await homePage.locator('.manta-question .manta-choice-card strong').allTextContents();
+  assert.ok(shownTypes.every(type=>publishedTypes.includes(type)),'every displayed activity must be backed by a real published service');
+  if(!publishedTypes.includes('Diving'))assert.ok(!shownTypes.includes('Diving'),'unpublished diving must stay hidden');
+  const chosenActivity=shownTypes.includes('Snorkelling')?'Snorkelling':shownTypes[0];
+  if(chosenActivity)await homePage.locator('.manta-question .manta-choice-card').filter({hasText:chosenActivity}).first().click();
   assert.equal(await homePage.getByText(/Where should your journey (?:begin|end)\?/).count(),0,'Manta must not ask pickup or drop-off questions');
   assert.equal(await homePage.getByText(/How should I rank|total budget|How many days, trips, or times/).count(),0,'advanced ranking, budget, and activity quantity steps must stay hidden');
   await Promise.all([homePage.waitForURL(/trip-results\.html$/),homePage.locator('.manta-question-footer').getByRole('button',{name:'Find My Baa Trip'}).click()]);
@@ -96,7 +105,10 @@ try {
   assert.ok((stayResultText||'').trim().length>0,'the selected stay card must contain customer-facing details');
   assert.doesNotMatch(stayResultText||'',/pending[^\n]*(?:\$0\.00|free)|(?:\$0\.00|free)[^\n]*pending/i,'pending prices must never be shown as zero or free');
   assert.ok(await results.getByRole('button',{name:'Edit trip details'}).count()>=1,'customers must be able to return to the planner from detailed results');
-  assert.equal(await results.locator('.manta-page-selected .manta-result-segment').filter({hasText:/Beach and relaxation in Dharavandhoo/}).count(),1,'each selected activity should be planned once in the simple flow');
+  if(chosenActivity){
+    assert.equal(await results.locator('.manta-page-selected .manta-result-segment').filter({hasText:new RegExp('No published Visit Baa '+chosenActivity.toLowerCase())}).count(),0,'a displayed activity must not result in a false missing-service warning');
+    assert.ok(await results.locator('.manta-page-selected .manta-result-card.selected').count()>=2,'a published activity or package must accompany the selected stay');
+  }
   assert.equal(await results.locator('.manta-result-segment').filter({hasText:'No real published option'}).count(),0,'results must not render empty segment headings');
   assert.equal(await results.locator('.manta-page-alternatives').count(),0,'alternatives must be hidden on first view');
   assert.equal(await results.locator('.manta-page-explanations').count(),0,'explanations must be hidden on first view');

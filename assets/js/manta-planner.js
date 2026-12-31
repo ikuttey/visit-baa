@@ -1,5 +1,5 @@
 import { nightsBetween } from './marketplace.js';
-import { applyMantaOverride, normalizeSimpleAnswers, ROOM_PREFERENCES, STAY_PREFERENCES } from './manta-preferences.js';
+import { applyMantaOverride, normalizeSimpleAnswers, ROOM_PREFERENCES, STAY_PREFERENCES } from './manta-preferences.js?v=published-activity-1';
 
 const asset='assets/images/manta-planner.png?v=5';
 const personalityCss='assets/css/manta-personality.css?v=2';
@@ -167,7 +167,7 @@ async function load(){
   const firstLoad=!state.data;
   setFooter();
   question.replaceChildren(assistant('Loading current published Visit Baa services…'));
-  state.module=await import('./trip-planner-service.js');
+  state.module=await import('./trip-planner-service.js?v=published-activity-1');
   state.data=await state.module.loadPlannerData();
   if(firstLoad&&new URLSearchParams(location.search).get('resumePlanner')==='1'){
     try{const saved=JSON.parse(localStorage.getItem('baa_planner_draft')||'null');if(saved?.answers)state.answers=normalizeSimpleAnswers({...defaults,...saved.answers});}catch{localStorage.removeItem('baa_planner_draft');}
