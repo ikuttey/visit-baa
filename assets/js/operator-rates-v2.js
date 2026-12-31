@@ -2,6 +2,10 @@ import {
   initializeOperatorPage,bindBusinessSwitcher,businessCan,setPageMessage,formatMoney,localDateString,addDays
 } from './operator-shell.js';
 
+import { roomDisplayName } from './pricing.js';
+
+const roomLink=new URLSearchParams(location.search);
+let linkedRoom=roomLink.get('room'),linkedListing=roomLink.get('listing');
 const state={client:null,user:null,businesses:[],business:null,listings:[],listing:null,rooms:[],ratePlans:[],promotions:[]};
 const message=document.getElementById('pageMessage');
 const businessSwitcher=document.getElementById('businessSwitcher');
@@ -34,14 +38,14 @@ function fillListingSelect(){
     listingSelect.append(new Option(`${item.title} — ${statusText(item.status)}${revision}`,item.id));
   });
   listingSelect.disabled=false;
-  const remembered=sessionStorage.getItem('baa_rates_listing_id');
+  const remembered=linkedListing||sessionStorage.getItem('baa_rates_listing_id');
   listingSelect.value=state.listings.some((x)=>x.id===remembered)?remembered:state.listings[0].id;
   state.listing=selectedListing();
 }
 
 function fillRateRoomSelect(selected=''){
   const select=document.getElementById('rateRoom');select.replaceChildren();
-  state.rooms.forEach((room)=>select.append(new Option(`${room.name} — ${formatMoney(room.base_price,room.currency)}`,room.id)));
+  state.rooms.forEach((room)=>select.append(new Option(`${roomDisplayName(room)} — ${formatMoney(room.base_price,room.currency)} / night`,room.id)));
   if(selected&&state.rooms.some((r)=>r.id===selected))select.value=selected;
   updateParentOptions();renderOccupancyInputs();
 }
@@ -77,7 +81,7 @@ function renderRatePlans(){
   lock.hidden=editable;
   if(!editable){lock.textContent=state.listing.revision_of_listing_id?'This revision is locked while it is under administrator review. Withdraw it from review before changing rate-plan structure.':'Rate-plan structure is locked on the live published listing. Use Listings → Edit safely to create a revision; the live rate remains available until the revision is approved.';}
   if(!state.ratePlans.length){container.innerHTML='<div class="empty-state"><strong>No rate plans yet</strong><span>Create a flexible, non-refundable, meal-plan or derived rate while the listing or revision is editable.</span></div>';return;}
-  container.innerHTML=`<div class="table-wrap"><table><thead><tr><th>Room</th><th>Rate plan</th><th>Price</th><th>Meal</th><th>Stay rules</th><th>Status</th><th>Action</th></tr></thead><tbody>${state.ratePlans.map((plan)=>`<tr><td>${esc(roomById(plan.room_id)?.name||'Room')}</td><td><strong>${esc(plan.name)}</strong><small class="table-subline">${esc(statusText(plan.cancellation_type||'flexible'))}</small></td><td>${esc(ratePriceLabel(plan))}</td><td>${esc(statusText(plan.meal_plan_code||plan.meal_plan||'room_only'))}</td><td>${plan.minimum_stay?`Min ${plan.minimum_stay} night${plan.minimum_stay===1?'':'s'}`:'No minimum'}${plan.maximum_stay?` · Max ${plan.maximum_stay}`:''}</td><td>${plan.is_active?'Active':'Inactive'}</td><td>${editable?`<button class="button small secondary" data-edit-rate="${plan.id}" type="button">Edit</button>`:'Locked'}</td></tr>`).join('')}</tbody></table></div>`;
+  container.innerHTML=`<div class="table-wrap"><table><thead><tr><th>Room</th><th>Rate plan</th><th>Price</th><th>Meal</th><th>Stay rules</th><th>Status</th><th>Action</th></tr></thead><tbody>${state.ratePlans.map((plan)=>`<tr><td>${esc(roomDisplayName(roomById(plan.room_id)))}</td><td><strong>${esc(plan.name)}</strong><small class="table-subline">${esc(statusText(plan.cancellation_type||'flexible'))}</small></td><td>${esc(ratePriceLabel(plan))}</td><td>${esc(statusText(plan.meal_plan_code||plan.meal_plan||'room_only'))}</td><td>${plan.minimum_stay?`Min ${plan.minimum_stay} night${plan.minimum_stay===1?'':'s'}`:'No minimum'}${plan.maximum_stay?` · Max ${plan.maximum_stay}`:''}</td><td>${plan.is_active?'Active':'Inactive'}</td><td>${editable?`<button class="button small secondary" data-edit-rate="${plan.id}" type="button">Edit</button>`:'Locked'}</td></tr>`).join('')}</tbody></table></div>`;
   container.querySelectorAll('[data-edit-rate]').forEach((button)=>button.addEventListener('click',()=>openRateEditor(state.ratePlans.find((p)=>p.id===button.dataset.editRate))));
 }
 
@@ -97,11 +101,11 @@ function togglePricingFields(){
   document.getElementById('rateAdjustmentField').hidden=mode==='fixed';
 }
 
-function openRateEditor(plan=null){
+function openRateEditor(plan=null,roomId=null){
   if(!listingEditable())return;
   document.getElementById('rateForm').reset();document.getElementById('rateActive').checked=true;
   document.getElementById('rateId').value=plan?.id||'';document.getElementById('rateEditorTitle').textContent=plan?'Edit rate plan':'New rate plan';
-  fillRateRoomSelect(plan?.room_id||state.rooms[0]?.id||'');
+  fillRateRoomSelect(plan?.room_id||roomId||state.rooms[0]?.id||'');if(!plan)document.getElementById('rateNightlyPrice').value=roomById(document.getElementById('rateRoom').value)?.base_price??'';
   if(plan){
     document.getElementById('rateRoom').value=plan.room_id;updateParentOptions();
     document.getElementById('rateName').value=plan.name||'';document.getElementById('ratePricingMode').value=plan.pricing_mode||'fixed';
@@ -191,13 +195,13 @@ async function loadListingData(){
 async function loadBusiness(){
   if(!state.business){state.listings=[];fillListingSelect();return;}
   if(!businessCan(state.business,'content')){state.listings=[];fillListingSelect();throw new Error('This staff role does not have rates and listing-content access.');}
-  const {data,error}=await state.client.from('listings').select('id,title,category,status,currency,is_active,revision_of_listing_id,revision_number').eq('business_id',state.business.id).order('title').order('revision_number',{ascending:true,nullsFirst:true});if(error)throw error;state.listings=data||[];fillListingSelect();await loadListingData();
+  const {data,error}=await state.client.from('listings').select('id,title,category,status,currency,is_active,revision_of_listing_id,revision_number').eq('business_id',state.business.id).order('title').order('revision_number',{ascending:true,nullsFirst:true});if(error)throw error;state.listings=data||[];fillListingSelect();await loadListingData();if(linkedRoom&&state.listing?.id===linkedListing&&state.rooms.some(r=>r.id===linkedRoom)){openRateEditor(null,linkedRoom);}linkedRoom=null;linkedListing=null;
 }
 
 function bindEvents(){
   listingSelect.addEventListener('change',()=>loadListingData().catch((e)=>setPageMessage(message,e.message,'error')));
   document.getElementById('newRatePlan').addEventListener('click',()=>openRateEditor());document.getElementById('closeRateEditor').addEventListener('click',()=>{rateEditor.hidden=true;});document.getElementById('cancelRate').addEventListener('click',()=>{rateEditor.hidden=true;});
-  document.getElementById('rateRoom').addEventListener('change',()=>{updateParentOptions();renderOccupancyInputs();});document.getElementById('ratePricingMode').addEventListener('change',togglePricingFields);document.getElementById('rateForm').addEventListener('submit',(e)=>saveRate(e).catch((err)=>setPageMessage(message,err.message,'error')));
+  document.getElementById('rateRoom').addEventListener('change',()=>{updateParentOptions();renderOccupancyInputs();if(!document.getElementById('rateId').value)document.getElementById('rateNightlyPrice').value=roomById(document.getElementById('rateRoom').value)?.base_price??'';});document.getElementById('ratePricingMode').addEventListener('change',togglePricingFields);document.getElementById('rateForm').addEventListener('submit',(e)=>saveRate(e).catch((err)=>setPageMessage(message,err.message,'error')));
   document.getElementById('newPromotion').addEventListener('click',()=>openPromotionEditor());document.getElementById('closePromotionEditor').addEventListener('click',()=>{promotionEditor.hidden=true;});document.getElementById('cancelPromotion').addEventListener('click',()=>{promotionEditor.hidden=true;});document.getElementById('promotionKind').addEventListener('change',applyPromotionTemplate);document.getElementById('promotionForm').addEventListener('submit',(e)=>savePromotion(e).catch((err)=>setPageMessage(message,err.message,'error')));
 }
 

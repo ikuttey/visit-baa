@@ -171,3 +171,20 @@ export function calculatePromotionDiscount(promotions,subtotal,{stayDate,ratePla
   return{discount:Math.min(amount,Math.round((Math.max(best,stack)+Number.EPSILON)*100)/100),offers:useStack?stackOffers:bestOffer?[bestOffer]:[]};
 }
 
+
+/** Derived discovery fields only; inventory and room prices stay room-specific.
+ * Never overwrite whole-property, components-only or mixed-currency pricing. */
+export function summarizeRoomPricing(listing,rooms=[]){
+  if(listing.category!=='accommodation'||listing.price_unit!=='per_room_per_night'||(listing.pricing_mode||'main_plus_components')!=='main_plus_components')return null;
+  const active=rooms.filter(room=>room.is_active!==false);
+  if(!active.length||active.some(room=>room.currency!==listing.currency||room.base_price==null||!Number.isFinite(Number(room.base_price))||Number(room.base_price)<0))return null;
+  const price=Math.min(...active.map(room=>Number(room.base_price)));
+  return {price,price_per_night:price,maximum_guests:Math.max(...active.map(room=>Number(room.maximum_guests)||1)),number_of_rooms:active.reduce((sum,room)=>sum+Number(room.quantity||0),0),room_type:active.length===1?active[0].name:'Multiple room types'};
+}
+export function roomDisplayName(room){
+  return [room?.name||'Room',room?.view_type].filter(Boolean).join(' · ');
+}
+/** Standard room estimate for the exact dates, not the listing's generic price. */
+export function standardRoomStaySubtotal(room,dates,roomsRequested,inventory=[]){
+  return dates.reduce((sum,date)=>sum+effectiveRoomNightlyPrice(room,null,{date,roomInventory:inventory}),0)*roomsRequested;
+}

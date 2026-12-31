@@ -1,4 +1,7 @@
 import {isScheduledListing} from './service-catalogs.js';
+import {roomDisplayName} from './pricing.js';
+const calendarLink=new URLSearchParams(location.search);
+let linkedListing=calendarLink.get('listing'),linkedRoom=calendarLink.get('room');
 import {openDepartureBookings} from './operator-departure-bookings-v2.js';
 import { addDays, bindBusinessSwitcher, businessCan, fillBusinessSwitcher, formatMoney, initializeOperatorPage, localDateString, setPageMessage } from './operator-shell.js';
 
@@ -39,7 +42,7 @@ async function loadBusiness(){
     if(request!==state.businessRequest)return;if(rooms.error)throw rooms.error;state.rooms=rooms.data||[];
     if(state.rooms.length){const rates=await state.client.from('room_rate_plans').select('*').in('room_id',state.rooms.map((r)=>r.id)).eq('is_active',true).order('sort_order');if(request!==state.businessRequest)return;if(rates.error)throw rates.error;state.ratePlans=rates.data||[];}
   }
-  if(request!==state.businessRequest)return;renderSelectors();await loadCalendarData();if(request===state.businessRequest)setPageMessage(message);
+  if(request!==state.businessRequest)return;const target=state.listings.find(item=>item.id===linkedListing);if(target)calendarMode.value=target.category==='accommodation'?'accommodation':'schedule';renderSelectors();if(target&&[...listingSelect.options].some(o=>o.value===target.id)){listingSelect.value=target.id;resetRoomEditor();refreshRoomRateSelectors();if([...roomSelect.options].some(o=>o.value===linkedRoom)){roomSelect.value=linkedRoom;resetRoomEditor();refreshRoomRateSelectors();}}linkedListing=null;linkedRoom=null;await loadCalendarData();if(request===state.businessRequest)setPageMessage(message);
 }
 
 function renderSelectors(){
@@ -72,7 +75,7 @@ function renderSelectors(){
 function refreshRoomRateSelectors(){
   const listing=selectedListing();const priorRoom=roomSelect.value;
   const rooms=state.rooms.filter((r)=>r.listing_id===listing?.id);
-  roomSelect.replaceChildren();rooms.forEach((r)=>roomSelect.append(new Option(`${r.name} — ${r.quantity} total`,r.id)));roomSelect.disabled=!rooms.length;roomSelect.value=rooms.some((r)=>r.id===priorRoom)?priorRoom:(rooms[0]?.id||'');
+  roomSelect.replaceChildren();rooms.forEach((r)=>roomSelect.append(new Option(`${roomDisplayName(r)} — ${r.quantity} total`,r.id)));roomSelect.disabled=!rooms.length;roomSelect.value=rooms.some((r)=>r.id===priorRoom)?priorRoom:(rooms[0]?.id||'');
   const room=selectedRoom();const priorRate=ratePlanSelect.value;ratePlanSelect.replaceChildren(new Option('Room inventory / base rate',''));
   state.ratePlans.filter((r)=>r.room_id===room?.id).forEach((r)=>ratePlanSelect.append(new Option(`${r.name} — ${r.pricing_mode==='fixed'?formatMoney(r.nightly_price,room?.currency):`${r.adjustment_value}${r.pricing_mode==='derived_percent'?'%':' amount'} adjustment`}`,r.id)));
   if([...ratePlanSelect.options].some((o)=>o.value===priorRate))ratePlanSelect.value=priorRate;

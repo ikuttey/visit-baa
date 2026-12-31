@@ -4,7 +4,7 @@ import { renderPublicListingMedia } from './public-media.js';
 import { POPULAR_FACILITIES } from './facilities-config.js';
 import { facilityQueryAliases } from './facilities-ui.js';
 import { availabilityLabel, nightsBetween, nonNegativeInteger, positiveInteger, quoteSummary, validDate } from './marketplace.js';
-import { calculateListingPrice, priceUnitLabel } from './pricing.js';
+import { calculateListingPrice, priceUnitLabel, standardRoomStaySubtotal } from './pricing.js';
 import { listingKindLabel, LISTING_CATEGORIES, EXPERIENCE_CATEGORIES, supportsActivityFilters } from './service-catalogs.js';
 
 const PAGE_SIZE = 12;
@@ -233,12 +233,16 @@ function availabilityText(listing, search) {
 }
 
 function totalText(listing, search) {
-  if (listing.category !== 'accommodation' || !validDate(search.checkin) || !validDate(search.checkout)) return '';
+  if (listing.category !== 'accommodation' || listing.price_unit!=='per_room_per_night' || listing.pricing_mode==='components_only' || !validDate(search.checkin) || !validDate(search.checkout)) return '';
   const nights = nightsBetween(search.checkin, search.checkout);
   const rooms = state.rooms.filter((room) => room.listing_id === listing.id);
-  const unitPrice = rooms.length ? Math.min(...rooms.map((room) => Number(room.base_price))) : null;
-  const quote = quoteSummary(listing, { nights, rooms: search.rooms, guests: search.adults + search.children, unitPrice });
-  return `${nights} night${nights === 1 ? '' : 's'} · ${formatMoney(quote.total, rooms[0]?.currency || listing.currency)} total`;
+  const dates=[];for(let date=new Date(search.checkin+'T00:00:00Z');date.toISOString().slice(0,10)<search.checkout;date.setUTCDate(date.getUTCDate()+1))dates.push(date.toISOString().slice(0,10));
+  const comparable=rooms.filter(room=>room.currency===listing.currency);
+  if(rooms.length&&!comparable.length)return 'Select a room to see its price in the room currency';
+  if(!rooms.length&&listing.price==null&&listing.price_per_night==null)return 'Price on request';
+  const subtotal=comparable.length?Math.min(...comparable.map(room=>standardRoomStaySubtotal(room,dates,search.rooms,state.inventory))):null;
+  const quote = quoteSummary(listing, { nights, rooms: search.rooms, guests: search.adults + search.children, unitPrice:subtotal==null?null:subtotal/(nights*search.rooms) });
+  return `${nights} night${nights === 1 ? '' : 's'} · from ${formatMoney(quote.total, listing.currency)} estimated total (standard rate)`;
 }
 
 async function render() {
@@ -254,7 +258,7 @@ async function render() {
     const link = createElement('a', { className: 'button secondary', text: listing.is_package?'View Package →':'View details →', attrs: { href: listingSearchLink(listing) } });
     const add=createElement('button',{className:'button aqua',text:'Add to My Baa Trip',attrs:{type:'button'}});add.addEventListener('click',()=>addToTrip(listing,add));
     const businessLink = createElement('a', { className: 'business-link', text: listing.business_name, attrs: { href: `business.html?id=${encodeURIComponent(listing.business_id)}` } });
-    const total = totalText(listing, search);const calculated=calculateListingPrice(listing,{adults:search.adults,children:search.children,rooms:search.rooms,nights:validDate(search.checkin)&&validDate(search.checkout)?nightsBetween(search.checkin,search.checkout):1});const publicPrice=calculated.total==null?listingPriceLabel(listing):`${formatMoney(calculated.total,listing.currency)} total for your group`;
+    const total = totalText(listing, search);const calculated=calculateListingPrice(listing,{adults:search.adults,children:search.children,rooms:search.rooms,nights:validDate(search.checkin)&&validDate(search.checkout)?nightsBetween(search.checkin,search.checkout):1});const publicPrice=listing.category==='accommodation'&&listing.price_unit==='per_room_per_night'&&listing.pricing_mode!=='components_only'?(total||listingPriceLabel(listing)):calculated.total==null?listingPriceLabel(listing):`${formatMoney(calculated.total,listing.currency)} total for your group`;
     grid.append(createElement('article', { className: 'listing-card', children: [media, createElement('div', { className: 'listing-card-body', children: [
       createElement('span', { className: 'eyebrow', text: listingKindLabel(listing).toUpperCase() }), createElement('h3', { text: listing.title }),
       createElement('div', { className: 'listing-meta', children: [createElement('span', { text: listing.island }),createElement('span',{text:'Provided by'}), businessLink, listing.is_verified ? createElement('span', { className: 'verified-label', text: '✓ Verified by Visit Baa' }) : null] }),
@@ -263,7 +267,6 @@ async function render() {
       createElement('p', { text: listing.summary }), createElement('div', { className: 'availability-status', text: availabilityText(listing, search) }),
       listing.island===search.island?createElement('small',{className:'location-priority local',text:`Operates from ${search.island}`}):search.island?createElement('small',{className:'location-priority pickup',text:`Pickup available from ${search.island} · operates from ${listing.island}`}):null,
       createElement('div', { className: 'price', text: publicPrice }),
-      total ? createElement('small', { className: 'calculated-total', text: total }) : null,
       createElement('div', { className: 'form-actions', children: [link,add] })
     ] })] }));
   }

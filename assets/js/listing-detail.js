@@ -1,3 +1,4 @@
+import { roomDisplayName } from './pricing.js';
 import { requirePublicSupabase, requireSupabase, showConfigurationNotice, siteUrl } from './supabase-client.js';
 import { signedPublicImageUrl } from './storage.js';
 import { clear, createElement, emptyState, formatDate, formatMoney, setBusy, setMessage, statusLabel } from './ui.js';
@@ -125,7 +126,7 @@ async function roomsSection() {
       open.addEventListener('click', () => openGallery(galleryIndex)); photoStrip.append(open);
     }
     card.append(createElement('div', { children: [createElement('h3', { text: room.name }), photoStrip.childElementCount ? photoStrip : null, createElement('p', { text: room.description || `${room.bed_configuration} · up to ${room.maximum_guests} guests` }), createElement('div', { className: 'listing-meta', children: [createElement('span', { text: room.bed_configuration }), createElement('span', { text: `${room.maximum_guests} guests` }), room.view_type ? createElement('span', { text: room.view_type }) : null, room.room_size_sqm ? createElement('span', { text: `${room.room_size_sqm} m²` }) : null] }), room.amenities?.length ? createElement('p', { className: 'help', text: room.amenities.join(' · ') }) : null] }));
-    card.append(createElement('div', { children: [createElement('strong', { className: 'price', text: `${formatMoney(room.base_price, room.currency)} / night` }), createElement('span', { className: 'help', text: `${room.quantity} room${room.quantity === 1 ? '' : 's'} in this type` }), createElement('button', { className: 'button secondary small', text: 'Select room', attrs: { type: 'button', 'data-room-id': room.id } })] }));
+    card.append(createElement('div', { children: [createElement('strong', { className: 'price', text: `${formatMoney(room.base_price, room.currency)} / night base rate` }), createElement('span', { className: 'help', text: `${room.quantity} room${room.quantity === 1 ? '' : 's'} in this type` }), createElement('button', { className: 'button secondary small', text: 'Select room', attrs: { type: 'button', 'data-room-id': room.id } })] }));
     card.querySelector('[data-room-id]').addEventListener('click', () => { dialog.showModal(); control('roomSelect').value = room.id; populateRatePlans(); updateQuote(); });
     section.append(card);
   }
@@ -252,14 +253,14 @@ function renderBookingOptionalExtras(){
 
 function refreshRoomSelect() {
   const roomSelect = control('roomSelect'); const previous = roomSelect.value; clear(roomSelect);
-  bookableRooms().forEach((room) => roomSelect.append(createElement('option', { text:`${room.name} - ${formatMoney(room.base_price, room.currency)}/night`, attrs:{ value:room.id } })));
+  bookableRooms().forEach((room) => roomSelect.append(createElement('option', { text:`${roomDisplayName(room)} — ${formatMoney(room.base_price, room.currency)} / night`, attrs:{ value:room.id } })));
   if ([...roomSelect.options].some((option) => option.value === previous)) roomSelect.value = previous;
   populateRatePlans();
 }
 
 function populateRatePlans() {
-  const select = control('ratePlanSelect'); const previous = select.value; clear(select); select.append(createElement('option', { text: 'Standard room rate', attrs: { value: '' } }));
-  state.rates.filter((rate) => rate.room_id === control('roomSelect').value).forEach((rate) => select.append(createElement('option', { text: `${rate.name} · ${formatMoney(rate.nightly_price, state.listing.currency)}`, attrs: { value: rate.id } })));
+  const select = control('ratePlanSelect'); const previous = select.value; clear(select); select.append(createElement('option', { text: 'Standard room rate (room base price)', attrs: { value: '' } }));
+  state.rates.filter((rate) => rate.room_id === control('roomSelect').value).forEach((rate) => select.append(createElement('option', { text: `${rate.name} · ${formatMoney(rate.nightly_price, state.rooms.find(room=>room.id===rate.room_id)?.currency||state.listing.currency)}`, attrs: { value: rate.id } })));
   if ([...select.options].some((option) => option.value === previous)) select.value = previous;
 }
 

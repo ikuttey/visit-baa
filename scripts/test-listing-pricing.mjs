@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { calculateListingPrice, calculatePriceBreakdown, quantityForPriceUnit, serializePriceSnapshot, effectiveRoomNightlyPrice, calculatePromotionDiscount } from '../assets/js/pricing.js';
+import { calculateListingPrice, calculatePriceBreakdown, quantityForPriceUnit, serializePriceSnapshot, effectiveRoomNightlyPrice, calculatePromotionDiscount, summarizeRoomPricing, roomDisplayName, standardRoomStaySubtotal } from '../assets/js/pricing.js';
 
 const included=(id,name,type='custom')=>({id,name,component_type:type,charge_status:'included',amount:null,currency:'USD',price_unit:null,tiers:[]});
 const charge=(id,name,amount,priceUnit,status='required',extra={})=>({id,name,component_type:'custom',charge_status:status,amount,currency:'USD',price_unit:priceUnit,tiers:[],...extra});
@@ -81,3 +81,21 @@ assert.equal(promotionQuote([{...earlyBird,days_of_week:[6]}]),14.4,'eligible IS
 assert.equal(promotionQuote([earlyBird,{...earlyBird,id:'s1',discount_type:'fixed',discount_value:10,stacking_mode:'stackable'},{...earlyBird,id:'s2',discount_type:'fixed',discount_value:8,stacking_mode:'stackable'}]),18,'use stackable total instead of best individual discount');
 assert.equal(promotionQuote([earlyBird,{...earlyBird,id:'s3',discount_type:'fixed',discount_value:150,stacking_mode:'stackable'}]),144,'discount capped at subtotal');
 console.log('Promotion eligibility and stacking parity passed.');
+
+const roomListing={category:'accommodation',currency:'USD',price_unit:'per_room_per_night',pricing_mode:'main_plus_components'};
+const garden={id:'garden',name:'Standard Double',view_type:'Garden view',currency:'USD',base_price:65,maximum_guests:2,quantity:4,is_active:true};
+const beach={id:'beach',name:'Family',view_type:'Beachfront',currency:'USD',base_price:125,maximum_guests:4,quantity:2,is_active:true};
+assert.deepEqual(summarizeRoomPricing(roomListing,[garden,beach]),{price:65,price_per_night:65,maximum_guests:4,number_of_rooms:6,room_type:'Multiple room types'});
+assert.equal(summarizeRoomPricing(roomListing,[{...garden,is_active:false},beach]).price,125);
+assert.equal(summarizeRoomPricing({...roomListing,price_unit:'per_property_per_night'},[garden,beach]),null);
+assert.equal(summarizeRoomPricing({...roomListing,pricing_mode:'components_only'},[garden,beach]),null);
+assert.equal(summarizeRoomPricing(roomListing,[garden,{...beach,currency:'MVR'}]),null);
+assert.equal(summarizeRoomPricing(roomListing,[]),null);
+assert.equal(roomDisplayName(beach),'Family · Beachfront');
+assert.equal(roomDisplayName(garden),'Standard Double · Garden view');
+const dates=['2027-01-01','2027-01-02'];
+const overrides=[{room_id:'beach',available_date:dates[0],price_override:150},{room_id:'garden',available_date:dates[0],price_override:80}];
+assert.equal(standardRoomStaySubtotal(beach,dates,2,overrides),550);
+assert.equal(standardRoomStaySubtotal(garden,dates,2,overrides),290);
+assert.equal(standardRoomStaySubtotal(garden,dates,1,[{room_id:'garden',available_date:dates[0],price_override:0}]),65);
+console.log('Distinct room views, room-level prices, starting-price summary and dated room totals passed.');
