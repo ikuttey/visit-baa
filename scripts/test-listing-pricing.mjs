@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { calculateListingPrice, calculatePriceBreakdown, quantityForPriceUnit, serializePriceSnapshot } from '../assets/js/pricing.js';
+import { calculateListingPrice, calculatePriceBreakdown, quantityForPriceUnit, serializePriceSnapshot, effectiveRoomNightlyPrice } from '../assets/js/pricing.js';
 
 const included=(id,name,type='custom')=>({id,name,component_type:type,charge_status:'included',amount:null,currency:'USD',price_unit:null,tiers:[]});
 const charge=(id,name,amount,priceUnit,status='required',extra={})=>({id,name,component_type:'custom',charge_status:status,amount,currency:'USD',price_unit:priceUnit,tiers:[],...extra});
@@ -49,3 +49,16 @@ assert.equal(snapshot.lines.find((line)=>line.component_id==='kit').selected,tru
 assert.equal(calculateListingPrice(hanifaru,{adults:4,children:0}).total,280,'the compatibility API must use the same component engine');
 
 console.log('Reusable activity/package pricing, optional extras, group tiers, and snapshots passed.');
+
+const room={id:'r',base_price:90,maximum_guests:2};
+const standard=[{room_id:'r',available_date:'2027-01-10',price_override:100}];
+const fixedRate={id:'plan',room_id:'r',nightly_price:130,pricing_mode:'fixed'};
+const calendar=[{room_id:'r',rate_plan_id:'plan',available_date:'2027-01-10',price_override:150}];
+assert.equal(effectiveRoomNightlyPrice(room,null,{date:'2027-01-10',roomInventory:standard,rateCalendar:calendar}),100);
+assert.equal(effectiveRoomNightlyPrice(room,fixedRate,{date:'2027-01-10',roomInventory:standard,rateCalendar:calendar}),150);
+assert.equal(effectiveRoomNightlyPrice(room,fixedRate,{date:'2027-01-11',roomInventory:standard,rateCalendar:calendar}),130);
+assert.equal(effectiveRoomNightlyPrice(room,fixedRate,{date:'2027-01-10',roomInventory:standard}),130,'standard override must not replace independent named rates');
+assert.equal(effectiveRoomNightlyPrice(room,{id:'derived',room_id:'r',pricing_mode:'derived_percent',parent_rate_plan_id:'plan',adjustment_value:10},{ratePlans:[fixedRate]}),143);
+assert.equal(effectiveRoomNightlyPrice(room,{...fixedRate,occupancy_pricing:{'2':115}},{partySize:2}),115);
+assert.equal(effectiveRoomNightlyPrice(room,null,{date:'2027-01-10',roomInventory:[{...standard[0],price_override:0}]}),0,'zero override is valid');
+console.log('Daily room and named rate-plan pricing parity passed.');

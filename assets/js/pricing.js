@@ -108,3 +108,36 @@ export function serializePriceSnapshot(listing,context={},selectedOptionalIds=[]
       tier_id:line.tier?.id||null,tier_calculation:line.tier?.calculation_kind||null})),required_total:result.requiredTotal,
     selected_optional_total:result.optionalTotal,final_total:result.finalTotal,price_pending:result.pending};
 }
+
+// Mirrors private.effective_room_rate: standard room daily overrides are not
+// automatically applied to independently priced named rate plans.
+export function effectiveRoomNightlyPrice(room,rate=null,{date=null,partySize=null,roomInventory=[],rateCalendar=[],ratePlans=[]}={}){
+  const roomId=room.id,rateId=rate?.id||null;
+  const valid=value=>value!==null&&value!==undefined&&value!==''&&Number.isFinite(Number(value));
+  let price=Number(room.base_price||0);
+  if(rateId){
+    if((rate.pricing_mode||'fixed')==='fixed')price=valid(rate.nightly_price)?Number(rate.nightly_price):price;
+    else{
+      const parent=ratePlans.find(p=>p.id===rate.parent_rate_plan_id&&p.room_id===roomId);
+      const base=valid(parent?.nightly_price)?Number(parent.nightly_price):price;
+      const adjustment=Number(rate.adjustment_value||0);
+      price=rate.pricing_mode==='derived_percent'?Math.round((base*(1+adjustment/100)+Number.EPSILON)*100)/100:rate.pricing_mode==='derived_amount'?base+adjustment:base;
+      price=Math.max(0,price);
+    }
+    if(partySize!=null){
+      const key=String(Math.min(Number(room.maximum_guests)||1,Math.max(1,Number(partySize))));
+      const occupancy=rate.occupancy_pricing?.[key];
+      if(valid(occupancy)&&Number(occupancy)>=0)price=Number(occupancy);
+    }
+  }
+  if(date){
+    const explicit=rateCalendar.find(row=>row.room_id===roomId&&(row.rate_plan_id||null)===rateId&&row.available_date===date)?.price_override;
+    const legacy=rateCalendar.find(row=>row.room_id===roomId&&!row.rate_plan_id&&row.available_date===date)?.price_override;
+    if(valid(explicit))price=Number(explicit);else if(valid(legacy))price=Number(legacy);
+    if(!rateId){
+      const standard=roomInventory.find(row=>row.room_id===roomId&&row.available_date===date)?.price_override;
+      if(valid(standard))price=Number(standard);
+    }
+  }
+  return Math.max(0,price);
+}

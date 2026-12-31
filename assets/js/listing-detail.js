@@ -4,10 +4,10 @@ import { clear, createElement, emptyState, formatDate, formatMoney, setBusy, set
 import { renderPublicListingMedia } from './public-media.js';
 import { renderFacilitiesView } from './facilities-ui.js';
 import { datesInStay, nightsBetween, nonNegativeInteger, positiveInteger, quoteSummary, validDate } from './marketplace.js';
-import { calculatePriceBreakdown, componentMath, priceUnitLabel, serializePriceSnapshot } from './pricing.js';
+import { calculatePriceBreakdown, componentMath, priceUnitLabel, serializePriceSnapshot, effectiveRoomNightlyPrice } from './pricing.js';
 import { listingKindLabel } from './service-catalogs.js';
 
-const state = { listing: null, availability: [], gallery: [], rooms: [], roomInventory: [], rates: [], roomImages: [], policy: null, promotions: [], reviews: [], galleryItems: [], galleryIndex: 0,moreFromProvider:[],activityTypes:[],selectedOptionalIds:[] };
+const state = { listing: null, availability: [], gallery: [], rooms: [], roomInventory: [], rateCalendar: [], rates: [], roomImages: [], policy: null, promotions: [], reviews: [], galleryItems: [], galleryIndex: 0,moreFromProvider:[],activityTypes:[],selectedOptionalIds:[] };
 const container = document.getElementById('listingDetail');
 const message = document.getElementById('detailMessage');
 const dialog = document.getElementById('enquiryDialog');
@@ -69,8 +69,9 @@ async function init() {
     ]);
     state.rooms = rooms; state.policy = Array.isArray(policy) ? policy[0] : policy; state.promotions = promotions; state.reviews = reviews;
     if (state.rooms.length) {
-      [state.roomInventory, state.rates, state.roomImages] = await Promise.all([
+      [state.roomInventory, state.rateCalendar, state.rates, state.roomImages] = await Promise.all([
         optional(client.from('public_room_availability').select('*').in('room_id', state.rooms.map((room) => room.id)).order('available_date')),
+        optional(client.from('room_rate_calendar').select('room_id,rate_plan_id,available_date,price_override,stop_sell').in('room_id', state.rooms.map((room) => room.id)).order('available_date')),
         optional(client.from('public_room_rate_plans').select('*').in('room_id', state.rooms.map((room) => room.id)).order('sort_order')),
         optional(client.from('public_room_images').select('*').in('room_id', state.rooms.map((room) => room.id)).order('sort_order'))
       ]);
@@ -264,20 +265,20 @@ function populateRatePlans() {
 function updateQuote() {
   const accommodation = state.listing.category === 'accommodation';
   const adults = positiveInteger(control('guestCount').value); const children = nonNegativeInteger(control('childrenCount').value); const rooms = positiveInteger(control('roomsRequested').value);
-  let nights = 0; let unitPrice = null; let currency = state.listing.currency;
+  let nights = 0; let unitPrice = null; let currency = state.listing.currency; let room=null; let rate=null;
   if (accommodation) {
     nights = nightsBetween(control('requestedDate').value, control('checkOutDate').value);
-    const room = state.rooms.find((item) => item.id === control('roomSelect').value); const rate = state.rates.find((item) => item.id === control('ratePlanSelect').value);
-    unitPrice = Number(rate?.nightly_price ?? room?.base_price ?? state.listing.price_per_night ?? state.listing.price); currency = room?.currency || currency;
+    room = state.rooms.find((item) => item.id === control('roomSelect').value); rate = state.rates.find((item) => item.id === control('ratePlanSelect').value);
+    unitPrice = room ? effectiveRoomNightlyPrice(room,rate,{partySize:Math.ceil((adults+children)/rooms),ratePlans:state.rates}) : Number(state.listing.price_per_night ?? state.listing.price); currency = room?.currency || currency;
   }
   const quote = quoteSummary(state.listing, { nights, rooms, guests: adults + children, unitPrice });let priceBreakdown=null;
   if(!accommodation){priceBreakdown=calculatePriceBreakdown(state.listing,{adults,children,rooms:1,nights:1},state.selectedOptionalIds);if(priceBreakdown.requiredTotal==null){control('bookingQuote').replaceChildren(createElement('strong',{text:'Price confirmation required. Missing prices are not treated as free.'}),...priceBreakdown.lines.map((line)=>createElement('small',{text:`${line.name}: ${componentMath(line)}`})));return;}quote.subtotal=priceBreakdown.finalTotal;quote.total=priceBreakdown.finalTotal+quote.taxes+quote.fees;}
-  if (accommodation && nights) {
+  if (accommodation && room && nights) {
     const roomId = control('roomSelect').value;
     const inventoryByDate = new Map(state.roomInventory.filter((item) => item.room_id === roomId).map((item) => [item.available_date, item]));
     const stayDates = datesInStay(control('requestedDate').value, control('checkOutDate').value);
     if (stayDates.every((date) => inventoryByDate.has(date))) {
-      quote.subtotal = stayDates.reduce((sum, date) => sum + Number(inventoryByDate.get(date).price_override ?? unitPrice), 0) * rooms;
+      quote.subtotal = stayDates.reduce((sum,date)=>sum+effectiveRoomNightlyPrice(room,rate,{date,partySize:Math.ceil((adults+children)/rooms),roomInventory:state.roomInventory,rateCalendar:state.rateCalendar,ratePlans:state.rates}),0)*rooms;
       quote.total = quote.subtotal + quote.taxes + quote.fees;
     }
   }
