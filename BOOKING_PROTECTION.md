@@ -136,3 +136,11 @@ disposable local Supabase SQL smoke test with no
 production credentials or deploy job. Existing public browser checks that need
 real catalog records must use staging. A review workflow result does not
 validate a staged CAPTCHA or SQL migration.
+
+A fresh migration replay requires a legacy administrator before the pricing
+backfill in 20260821190516. The isolated CI job copies
+`supabase/tests/local_ci_legacy_admin_fixture.sql` into **its disposable
+checkout only**, in migration order before that backfill. It also creates
+synthetic local QA businesses after the migrations. These are test-only
+fixtures, not deployable migrations; never run them on a hosted project.
+No existing migration or hosted account is changed.

@@ -36,12 +36,24 @@ jobs:
       - uses: supabase/setup-cli@v1
         with:
           version: latest
+      - name: Add synthetic administrator prerequisite to disposable checkout only
+        run: cp supabase/tests/local_ci_legacy_admin_fixture.sql supabase/migrations/20260821190515_local_ci_admin_fixture.sql
       - name: Start disposable local database (no remote link or credentials)
         run: supabase db start
       - name: Apply local migration history
         run: supabase migration up --local
       - name: Execute rollback-only gateway SQL checks against local container
         run: docker exec -i supabase_db_visit-baa psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/booking_gateway_staging.sql
+      - name: Seed only local synthetic QA businesses
+        run: docker exec -i supabase_db_visit-baa psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/local_ci_business_fixtures.sql
+      - name: Execute existing rollback workflows through gateway
+        run: |
+          failed=0
+          for script in traveler_cancel_inventory_rollback.sql operator_payment_review_rollback.sql promotion_eligibility_rollback.sql operator_room_pricing_external_edit_rollback.sql qa_business_quarantine_rollback.sql; do
+            echo "Running local rollback test: $script"
+            docker exec -i supabase_db_visit-baa psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "supabase/tests/$script" || failed=1
+          done
+          exit "$failed"
       - name: Stop disposable local database
         if: always()
         run: supabase stop --no-backup
