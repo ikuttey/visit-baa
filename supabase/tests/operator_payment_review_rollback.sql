@@ -3,6 +3,9 @@ do $qa$
 declare b public.businesses; traveler_id uuid; outsider uuid; fin_staff uuid; admin_id uuid; l_id uuid; r_id uuid; t_id uuid; item_id uuid; key_id uuid:=gen_random_uuid(); q1 public.booking_enquiries; pay_id uuid; pay2 uuid; pay3 uuid; d date:=current_date+10; n int;
 begin
  select * into b from public.businesses where business_name like 'Visit Baa QA%' and status='verified' and is_active order by id limit 1;
+ -- Temporarily unhide the dedicated fixture only inside this rollback transaction.
+ update private.qa_business_visibility set is_hidden=false where business_id=b.id;
+ if not found then raise exception 'Dedicated QA quarantine marker missing';end if;
  select owner_id into traveler_id from public.businesses where business_name like 'Visit Baa QA%' and status='verified' and is_active and owner_id<>b.owner_id order by id limit 1;
  select owner_id into outsider from public.businesses where business_name like 'Visit Baa QA%' and status='verified' and is_active and owner_id not in (b.owner_id,traveler_id) order by id limit 1;
  select owner_id into fin_staff from public.businesses where business_name like 'Visit Baa QA%' and status='verified' and is_active and owner_id not in (b.owner_id,traveler_id,outsider) order by id limit 1;

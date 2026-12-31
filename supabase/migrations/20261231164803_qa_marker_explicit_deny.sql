@@ -1,0 +1,2 @@
+-- Make the private quarantine table's deny-by-default protection explicit.
+CREATE POLICY qa_business_visibility_deny_api ON private.qa_business_visibility AS RESTRICTIVE FOR ALL TO anon, authenticated USING (false) WITH CHECK (false);

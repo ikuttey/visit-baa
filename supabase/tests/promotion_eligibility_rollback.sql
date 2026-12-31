@@ -3,6 +3,9 @@ do $qa$
 declare b public.businesses; admin_id uuid; l_id uuid; r_id uuid; flex_id uuid; other_id uuid; d date:=current_date+15; q1 public.booking_enquiries; q2 public.booking_enquiries; q3 public.booking_enquiries;
 begin
  select * into b from public.businesses where business_name like 'Visit Baa QA%' and status='verified' and is_active order by id limit 1;
+ -- Temporarily unhide the dedicated fixture only inside this rollback transaction.
+ update private.qa_business_visibility set is_hidden=false where business_id=b.id;
+ if not found then raise exception 'Dedicated QA quarantine marker missing';end if;
  select user_id into admin_id from public.user_roles where role='admin' limit 1;
  if b.id is null or admin_id is null then raise exception 'QA business or admin unavailable';end if;
  perform set_config('request.jwt.claim.sub',b.owner_id::text,true);

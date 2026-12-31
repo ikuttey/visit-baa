@@ -278,3 +278,10 @@ Do not deploy an operator change merely because the page looks correct. A releas
 Set `VISIT_BAA_QA_URL` to the authorized deployed site URL ending in a slash, then run `npm run test:browser:live-public-readonly` and `npm run test:browser:live-auth-validation`. The scripts block all mutating requests; the public smoke also allows the narrowly scoped POST used to obtain read-only signed catalogue media URLs. They never submit a real account, payment or reservation. Optionally set `VISIT_BAA_QA_EXPECTED_COUNTS` to a JSON object of known category totals from an authorized catalogue query; do not hardcode production data into CI. Treat captured network timings as runner-specific, not a live-user performance benchmark.
 
 Run `supabase/tests/operator_role_isolation_rollback.sql` with dedicated QA fixtures to exercise owner/staff visibility, permission boundaries and revocation.
+
+### QA quarantine and policy regression
+
+- Run `supabase/tests/qa_business_quarantine_rollback.sql` to verify public business/listing/contact exclusion, authorized private owner/admin access, unrelated-user isolation, and rejected booking requests for a hidden fixture. The migration marks dedicated `Visit Baa QA%` businesses privately and automatically marks new fixtures with that prefix without removing operators or genuine records.
+- The pricing, promotion and payment rollback tests temporarily unhide only their dedicated fixture inside their own rolled-back transaction. Never commit the fixture override or use these tests for real bookings or payments.
+- The RLS policy consolidation preserves each role's command-specific permissive OR conditions and wraps direct auth.uid() evaluations in an initplan. Re-run all SQL regression scripts after any policy changes.
+- Keep unused indexes until real workload and coverage justify removal. Do not weaken security or remove indexes merely to obtain a clean advisor count. The Free plan does not provide built-in leaked-password protection; complete that configuration on a supported plan before public launch.
