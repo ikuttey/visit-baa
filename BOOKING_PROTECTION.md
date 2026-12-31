@@ -131,7 +131,8 @@ rollback when run in an isolated seeded database. Live Turnstile, Worker,
 Edge runtime, database SQL, concurrency and browser execution must be verified
 in staging before release.
 
-The branch-only review workflow runs disconnected local/mocked tests with no
+The branch-only review workflow runs disconnected local/mocked tests and attempts a
+disposable local Supabase SQL smoke test with no
 production credentials or deploy job. Existing public browser checks that need
 real catalog records must use staging. A review workflow result does not
 validate a staged CAPTCHA or SQL migration.

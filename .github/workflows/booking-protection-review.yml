@@ -20,6 +20,28 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm run test:booking-gateway
-      - run: npx playwright install --with-deps chromium
-      - run: npm test
-      - run: npm run test:browser:booking-gateway
+      - id: browser_install
+        run: npx playwright install --with-deps chromium
+      - name: Full disconnected regression suite
+        if: ${{ !cancelled() && steps.browser_install.outcome == 'success' }}
+        run: npm test
+      - name: Isolated booking browser regression
+        if: ${{ !cancelled() && steps.browser_install.outcome == 'success' }}
+        run: npm run test:browser:booking-gateway
+  local-sql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Start disposable local database (no remote link or credentials)
+        run: supabase db start
+      - name: Apply local migration history
+        run: supabase migration up --local
+      - name: Execute rollback-only gateway SQL checks against local container
+        run: docker exec -i supabase_db_visit-baa psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/booking_gateway_staging.sql
+      - name: Stop disposable local database
+        if: always()
+        run: supabase stop --no-backup
