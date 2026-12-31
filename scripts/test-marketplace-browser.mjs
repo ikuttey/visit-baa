@@ -188,8 +188,12 @@ try {
     await page.getByRole('button',{name:'Send booking enquiry'}).click();
     await page.locator('#enquiryDialog[open]').waitFor();
     assert.doesNotMatch(await page.locator('#bookingQuote').textContent(),/null|undefined/,'optional quote rows must never render as literal null or undefined');
+    const rateOptions=await page.locator('#ratePlanSelect option').count();
+    const retainedRate=rateOptions>1?await page.locator('#ratePlanSelect option').nth(1).getAttribute('value'):null;
+    if(retainedRate)await page.locator('#ratePlanSelect').selectOption(retainedRate);
     await page.locator('#requestedDate').fill(future);
     await page.locator('#checkOutDate').fill(checkout);
+    if(retainedRate&&await page.locator('#ratePlanSelect option').evaluateAll((options,rate)=>options.some(option=>option.value===rate),retainedRate))assert.equal(await page.locator('#ratePlanSelect').inputValue(),retainedRate,'date changes must retain an eligible named rate plan');
     assert.doesNotMatch(await page.locator('#bookingQuote').textContent(),/null|undefined/,'dated quote must not render null or undefined');
     await page.getByRole('button',{name:'Close enquiry form'}).click();
   }

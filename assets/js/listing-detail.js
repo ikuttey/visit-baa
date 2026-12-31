@@ -258,8 +258,9 @@ function refreshRoomSelect() {
 }
 
 function populateRatePlans() {
-  const select = control('ratePlanSelect'); clear(select); select.append(createElement('option', { text: 'Standard room rate', attrs: { value: '' } }));
+  const select = control('ratePlanSelect'); const previous = select.value; clear(select); select.append(createElement('option', { text: 'Standard room rate', attrs: { value: '' } }));
   state.rates.filter((rate) => rate.room_id === control('roomSelect').value).forEach((rate) => select.append(createElement('option', { text: `${rate.name} · ${formatMoney(rate.nightly_price, state.listing.currency)}`, attrs: { value: rate.id } })));
+  if ([...select.options].some((option) => option.value === previous)) select.value = previous;
 }
 
 function updateQuote() {
