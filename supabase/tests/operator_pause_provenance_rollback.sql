@@ -23,6 +23,12 @@ begin
  if not exists(select 1 from public.listings where id=l and status='published' and is_active and operator_paused_by is null) then raise exception 'Operator resume failed'; end if;
  perform set_config('request.jwt.claim.sub',a::text,true);
  perform set_config('request.jwt.claims',json_build_object('sub',a,'role','authenticated')::text,true);
+ -- Administrator can suspend a listing already voluntarily paused.
+ perform set_config('request.jwt.claim.sub',b.owner_id::text,true);
+ perform set_config('request.jwt.claims',json_build_object('sub',b.owner_id,'role','authenticated')::text,true);
+ update public.listings set status='paused' where id=l;
+ perform set_config('request.jwt.claim.sub',a::text,true);
+ perform set_config('request.jwt.claims',json_build_object('sub',a,'role','authenticated')::text,true);
  perform public.admin_review_listing(l,'paused','QA administrator suspension');
  perform set_config('request.jwt.claim.sub',b.owner_id::text,true);
  perform set_config('request.jwt.claims',json_build_object('sub',b.owner_id,'role','authenticated')::text,true);
