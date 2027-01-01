@@ -20,6 +20,7 @@ begin
  if r->>'state'<>'completed' or r is distinct from replay or guest_id is null then raise exception 'Guest booking or replay failed';end if;
  if (select count(*) from public.booking_enquiries where guest_email='gateway-guest@example.invalid' and listing_id=l and traveler_id is null)<>1 then raise exception 'Guest ownership or duplicate booking incorrect';end if;
  select quoted_total into strict quote from public.booking_enquiries where id=guest_id;
+ if quote is null or quote<=0 then raise exception 'Expected a real positive guest room quote';end if;
  insert into public.trips(user_id,name,start_date,end_date,adult_count) values(f.traveler_id,'Local 10-service test',f.arrival+5,f.arrival+15,2) returning id into t;
  for i in 0..9 loop
    insert into public.trip_items(trip_id,listing_id,room_id,item_kind,planned_date,planned_end_date,adult_count,sort_order,draft_subtotal,quote_currency,deposit_percentage)

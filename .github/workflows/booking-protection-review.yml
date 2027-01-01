@@ -3,6 +3,9 @@ on:
   push:
     branches: [fix/booking-spam-protection, fix/booking-notice-protection-regression]
   workflow_dispatch:
+concurrency:
+  group: visit-baa-booking-protection-local
+  cancel-in-progress: false
 permissions:
   contents: read
 jobs:
@@ -42,12 +45,13 @@ jobs:
       - name: Add synthetic administrator prerequisite to disposable checkout only
         run: cp supabase/tests/local_ci_legacy_admin_fixture.sql supabase/migrations/20260821190515_local_ci_admin_fixture.sql
       - name: Start disposable local database (no remote link or credentials)
-        run: supabase db start
+        run: supabase start
       - name: Apply local migration history
         run: supabase migration up --local
       - name: Execute rollback-only gateway SQL checks against local container
         run: docker exec -i supabase_db_visit-baa psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/booking_gateway_staging.sql
       - name: Seed only local synthetic QA businesses
+        id: seed_local
         run: docker exec -i supabase_db_visit-baa psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/local_ci_business_fixtures.sql
       - name: Execute existing rollback workflows through gateway
         run: |
@@ -58,7 +62,8 @@ jobs:
           done
           exit "$failed"
       - name: Concurrent cancellation and duplicate retry, disposable local database only
-        if: ${{ !cancelled() }}
+        id: concurrent_cancel
+        if: ${{ !cancelled() && steps.seed_local.outcome == 'success' }}
         run: |
           set -euo pipefail
           psql_local() { docker exec -i supabase_db_visit-baa psql -U postgres -d postgres -v ON_ERROR_STOP=1 "$@"; }
@@ -78,37 +83,16 @@ jobs:
           test "$overlap" = 1
           psql_local < supabase/tests/local_ci_concurrent_cancel_verify.sql
       - name: Guest booking, atomic ten-service trip, 11-service rejection and replay
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.concurrent_cancel.outcome == 'success' }}
         run: docker exec -i supabase_db_visit-baa psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/local_ci_gateway_guest_trip_rollback.sql
-      - name: Stop disposable local database
-        if: always()
-        run: supabase stop --no-backup
-  local-browser:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-      - uses: supabase/setup-cli@v1
-        with:
-          version: latest
-      - name: Add synthetic administrator prerequisite to disposable checkout only
-        run: cp supabase/tests/local_ci_legacy_admin_fixture.sql supabase/migrations/20260821190515_local_ci_admin_fixture.sql
-      - name: Start disposable local API and database (no remote link)
-        run: supabase start
-      - name: Apply local migration history
-        run: supabase migration up --local
-      - name: Seed only synthetic catalog fixture
-        run: |
-          docker exec -i supabase_db_visit-baa psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/local_ci_business_fixtures.sql
-          docker exec -i supabase_db_visit-baa psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/local_ci_concurrent_cancel_setup.sql
       - uses: actions/setup-node@v4
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.concurrent_cancel.outcome == 'success' }}
         with:
           node-version: '20'
           cache: npm
       - name: Configure browser tests against the disposable local API only
         id: local_browser_config
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.concurrent_cancel.outcome == 'success' }}
         run: |
           set -eo pipefail
           eval "$(supabase status -o env)"
