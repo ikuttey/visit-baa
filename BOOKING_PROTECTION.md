@@ -172,3 +172,10 @@ The marketplace date dialog initializes without the CDN-dependent transfer
 service; transfer data is loaded only when needed. The browser regression
 first blocks all remote resources and verifies the date dialog, then uses
 a local synthetic Supabase catalogue for the regular marketplace checks.
+
+The local CI also runs a real, rollback-only guest enquiry and trip gateway
+test (`local_ci_gateway_guest_trip_rollback.sql`), covering guest ownership,
+a lost-result replay, ten selected services, atomic rollback when the second
+service fails, retry with the same verified key and rejection of eleven.
+Provider CAPTCHA and external Worker/Auth must still be checked on dedicated
+staging infrastructure with staging credentials before launch.

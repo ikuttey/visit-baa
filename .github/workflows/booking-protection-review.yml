@@ -42,7 +42,7 @@ jobs:
       - name: Add synthetic administrator prerequisite to disposable checkout only
         run: cp supabase/tests/local_ci_legacy_admin_fixture.sql supabase/migrations/20260821190515_local_ci_admin_fixture.sql
       - name: Start disposable local database (no remote link or credentials)
-        run: supabase start
+        run: supabase db start
       - name: Apply local migration history
         run: supabase migration up --local
       - name: Execute rollback-only gateway SQL checks against local container
@@ -77,6 +77,30 @@ jobs:
           wait "$first"; wait "$second"
           test "$overlap" = 1
           psql_local < supabase/tests/local_ci_concurrent_cancel_verify.sql
+      - name: Guest booking, atomic ten-service trip, 11-service rejection and replay
+        if: ${{ !cancelled() }}
+        run: docker exec -i supabase_db_visit-baa psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/local_ci_gateway_guest_trip_rollback.sql
+      - name: Stop disposable local database
+        if: always()
+        run: supabase stop --no-backup
+  local-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Add synthetic administrator prerequisite to disposable checkout only
+        run: cp supabase/tests/local_ci_legacy_admin_fixture.sql supabase/migrations/20260821190515_local_ci_admin_fixture.sql
+      - name: Start disposable local API and database (no remote link)
+        run: supabase start
+      - name: Apply local migration history
+        run: supabase migration up --local
+      - name: Seed only synthetic catalog fixture
+        run: |
+          docker exec -i supabase_db_visit-baa psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/local_ci_business_fixtures.sql
+          docker exec -i supabase_db_visit-baa psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/local_ci_concurrent_cancel_setup.sql
       - uses: actions/setup-node@v4
         if: ${{ !cancelled() }}
         with:
