@@ -122,6 +122,7 @@ assert.equal(ipNetwork('192.0.2.12, 192.0.2.13'),null);
     const env={BOOKING_INGRESS_LIMIT:{limit:async()=>({success:true})},BOOKING_ALLOWED_ORIGINS:'https://stage.example.test',BOOKING_GATEWAY_URL:'https://backend.example.test/functions/v1/booking-gateway',BOOKING_PROXY_SECRET:'server-only-test-secret-'.repeat(2)};
     globalThis.fetch=async (url,options)=>{
       assert.equal(url,env.BOOKING_GATEWAY_URL);
+      assert.equal(options.redirect,'manual');
       assert.equal(options.headers.get('x-booking-proxy-secret'),env.BOOKING_PROXY_SECRET);
       assert.equal(options.headers.get('x-booking-client-ip'),'192.0.2.100');
       assert.equal(options.headers.get('authorization'),'Bearer signed-token');
@@ -132,6 +133,10 @@ assert.equal(ipNetwork('192.0.2.12, 192.0.2.13'),null);
     assert.equal((await proxy.fetch(new Request('https://proxy.example.test',{method:'POST',headers:{Origin:'https://unapproved.example.test'},body:'{}'}),env)).status,403);
     const limited=await proxy.fetch(new Request('https://proxy.example.test',{method:'POST',headers:{Origin:'https://stage.example.test','CF-Connecting-IP':'192.0.2.100'},body:'{}'}),{...env,BOOKING_INGRESS_LIMIT:{limit:async()=>({success:false})}});
     assert.equal(limited.status,429);assert.equal(limited.headers.get('Retry-After'),'60');
+    let redirects=0;
+    globalThis.fetch=async (url,options)=>{redirects++;assert.equal(url,env.BOOKING_GATEWAY_URL);assert.equal(options.redirect,'manual');return new Response(null,{status:302,headers:{Location:'https://untrusted.example.test/collect'}});};
+    const rejected=await proxy.fetch(new Request('https://proxy.example.test',{method:'POST',headers:{Origin:'https://stage.example.test','CF-Connecting-IP':'192.0.2.100',Authorization:'Bearer signed-token'},body:'{}'}),env);
+    assert.equal(rejected.status,503);assert.equal(rejected.headers.get('Location'),null);assert.equal(redirects,1);
   }finally{globalThis.fetch=original;}
 }
 const hosts=new Set(['stage.example.test']);

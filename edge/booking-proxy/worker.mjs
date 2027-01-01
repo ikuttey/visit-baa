@@ -29,7 +29,11 @@ export default {
       const body=new Uint8Array(size);let offset=0;for(const bytes of chunks){body.set(bytes,offset);offset+=bytes.length;}
       const headers=new Headers({'Content-Type':'application/json','X-Booking-Proxy-Secret':env.BOOKING_PROXY_SECRET,'X-Booking-Client-IP':ip});
       const bearer=request.headers.get('Authorization');if(bearer!==null)headers.set('Authorization',bearer);
-      const upstream=await fetch(env.BOOKING_GATEWAY_URL,{method:'POST',headers,body,redirect:'error',signal:AbortSignal.timeout(30000)});
+      // Older Workerd compatibility dates reject redirect:'error' before
+      // making any request. Manual mode never follows a redirect; explicitly
+      // reject all 3xx responses to protect the proxy secret and user token.
+      const upstream=await fetch(env.BOOKING_GATEWAY_URL,{method:'POST',headers,body,redirect:'manual',signal:AbortSignal.timeout(30000)});
+      if(upstream.status>=300&&upstream.status<400){await upstream.body?.cancel().catch(()=>{});return fail(503,'Booking security is temporarily unavailable. Please try again.');}
       const responseHeaders={...cors,'Content-Type':'application/json'};
       const retry=upstream.headers.get('Retry-After');if(retry)responseHeaders['Retry-After']=retry;
       return new Response(upstream.body,{status:upstream.status,headers:responseHeaders});

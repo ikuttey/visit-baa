@@ -1,0 +1,20 @@
+name: Isolated native Worker runtime regression
+on:
+  push:
+    branches: [fix/booking-notice-protection-regression, fix/easier-operator-registration-booking]
+    paths:
+      - 'edge/booking-proxy/**'
+      - 'scripts/test-native-worker-local.mjs'
+      - '.github/workflows/booking-worker-runtime.yml'
+permissions:
+  contents: read
+jobs:
+  native-worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/test-native-worker-local.mjs
