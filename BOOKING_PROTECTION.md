@@ -248,3 +248,9 @@ or production network/hostname behavior.
   regrant anonymous RPC execution or restore a database over new bookings.
   If a restore is necessary, freeze writes, reconcile post-backup records,
   and use the tested backup under owner approval.
+
+The CI runtime retries with the current pinned Wrangler release. If native
+Wrangler remains unavailable, it may continue the browser lifecycle using a
+local Node adapter executing the exact Worker request handler and an explicitly
+emulated ingress binding. In that case the native Worker test remains FAILED
+even if the browser workflow passes; this is not a production binding test.
