@@ -1,10 +1,10 @@
 name: Booking protection review (isolated)
 on:
   push:
-    branches: [fix/booking-spam-protection, fix/booking-notice-protection-regression]
+    branches: [fix/booking-spam-protection, fix/booking-notice-protection-regression, fix/easier-operator-registration-booking]
   workflow_dispatch:
 concurrency:
-  group: visit-baa-booking-protection-local
+  group: visit-baa-booking-protection-local-${{ github.ref }}
   cancel-in-progress: false
 permissions:
   contents: read
@@ -34,6 +34,9 @@ jobs:
       - name: Isolated booking browser regression
         if: ${{ !cancelled() && steps.browser_install.outcome == 'success' }}
         run: npm run test:browser:booking-gateway
+      - name: Mobile and desktop registration and booking UI
+        if: ${{ !cancelled() && steps.browser_install.outcome == 'success' && github.ref_name == 'fix/easier-operator-registration-booking' }}
+        run: npm run test:browser:registration
   local-sql:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -53,6 +56,9 @@ jobs:
       - name: Seed only local synthetic QA businesses
         id: seed_local
         run: docker exec -i supabase_db_visit-baa psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/local_ci_business_fixtures.sql
+      - name: Optional Google Maps link constraints and public visibility
+        if: ${{ !cancelled() && steps.seed_local.outcome == 'success' && github.ref_name == 'fix/easier-operator-registration-booking' }}
+        run: docker exec -i supabase_db_visit-baa psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/business_google_maps_link_rollback.sql
       - name: Execute existing rollback workflows through gateway
         run: |
           failed=0

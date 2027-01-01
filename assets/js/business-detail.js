@@ -1,3 +1,4 @@
+import { validateGoogleMapsLink } from './registration-form.js';
 import { requirePublicSupabase, showConfigurationNotice, siteUrl } from './supabase-client.js';
 import { signedPublicImageUrl } from './storage.js';
 import { renderPublicListingMedia } from './public-media.js';
@@ -87,12 +88,14 @@ async function renderBusiness(business, images, listings, reviews) {
     services.append(createElement('h3',{className:'service-group-title',text:groupName}),grid);
   }
   if (!listings.length) services.append(emptyState('No published services', 'This verified business does not currently have an active published service.'));
-  const location = createElement('section', { className:'panel', children:[createElement('div', { className:'panel-head', children:[createElement('div', { children:[createElement('h2', { text:'Location' }), createElement('p', { text:'Operator-supplied coordinates shown on OpenStreetMap.' })] })] })] });
-  if (Number.isFinite(Number(business.latitude)) && Number.isFinite(Number(business.longitude))) {
+  const location = createElement('section', { className:'panel', children:[createElement('div', { className:'panel-head', children:[createElement('div', { children:[createElement('h2', { text:'Location' }), createElement('p', { text:'Location supplied by the verified business.' })] })] })] });
+  let mapsLink='';try{mapsLink=validateGoogleMapsLink(business.google_maps_url);}catch{}
+  if(mapsLink)location.append(createElement('a',{className:'button secondary',text:'Open location in Google Maps',attrs:{href:mapsLink,target:'_blank',rel:'noopener noreferrer'}}));
+  if (business.latitude!=null && business.longitude!=null && Number.isFinite(Number(business.latitude)) && Number.isFinite(Number(business.longitude))) {
     const latitude = Number(business.latitude); const longitude = Number(business.longitude); const delta = 0.01;
     const src = `https://www.openstreetmap.org/export/embed.html?bbox=${longitude-delta}%2C${latitude-delta}%2C${longitude+delta}%2C${latitude+delta}&layer=mapnik&marker=${latitude}%2C${longitude}`;
     location.append(createElement('iframe', { className:'business-map', attrs:{ src, title:`Map showing ${business.business_name}`, loading:'lazy', referrerpolicy:'no-referrer-when-downgrade' } }));
-  } else location.append(emptyState('Location not mapped', 'This verified business has not supplied coordinates yet.'));
+  } else if(!mapsLink)location.append(emptyState('Location not mapped', 'This verified business has not supplied coordinates yet.'));
 
   const reviewSection = createElement('section', { className:'panel', children:[createElement('div', { className:'panel-head', children:[createElement('div', { children:[createElement('h2', { text:'Verified traveler reviews' }), createElement('p', { text:'Scores come only from completed Visit Baa reservations.' })] })] })] });
   if (reviews.length) {

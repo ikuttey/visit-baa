@@ -1,3 +1,4 @@
+import { fillUntouchedContact } from './registration-form.js';
 import { submitProtectedBooking } from './booking-gateway.js';
 import { maldivesToday } from './maldives-date.js';
 import { roomDisplayName } from './pricing.js';
@@ -18,6 +19,33 @@ const galleryDialog = document.getElementById('galleryDialog');
 const listingPriceLabel=(listing)=>listing.pricing_mode==='components_only'?'Built from separate charges':listing.price==null||listing.price_unit==='price_on_request'?'Price on request':`${formatMoney(listing.price,listing.currency)} ${priceUnitLabel(listing.price_unit).toLowerCase()}`;
 const form = document.getElementById('enquiryForm');
 const control = (id) => document.getElementById(id);
+const contactIds=['guestName','guestEmail','guestPhone'];
+const contactDirty=new Set();
+for(const id of contactIds) for(const event of ['input','change']) control(id).addEventListener(event,()=>contactDirty.add(id));
+let bookingFieldsBound=false, prefilling=null;
+async function prefillContact(){
+  if(prefilling)return prefilling;
+  prefilling=(async()=>{
+    try{
+      const client=requireSupabase();
+      const {data}=await client.auth.getUser();
+      const user=data?.user;if(!user)return;
+      const {data:profile}=await client.from('profiles').select('full_name,phone').eq('id',user.id).maybeSingle();
+      fillUntouchedContact(control,{guestName:profile?.full_name||user.user_metadata?.full_name,guestEmail:user.email,guestPhone:profile?.phone||user.user_metadata?.phone},contactDirty);
+    }catch{/* Guests and unavailable profiles can still enter their details. */}
+  })().finally(()=>{prefilling=null;});
+  return prefilling;
+}
+function openEnquiry(){
+  dialog.showModal();
+  if(!form.hidden){updateQuote();void prefillContact();}
+}
+control('bookingAgain').addEventListener('click',()=>{
+  const contacts=Object.fromEntries(contactIds.map(id=>[id,control(id).value]));
+  form.reset();for(const id of contactIds)control(id).value=contacts[id];
+  state.selectedOptionalIds=[];control('bookingSuccess').hidden=true;control('bookingWarning').hidden=false;form.hidden=false;
+  setMessage(control('enquiryMessage'));populateBookingForm();updateQuote();control('requestedDate').focus();
+});
 
 control('closeEnquiry').addEventListener('click', () => dialog.close());
 dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
@@ -129,7 +157,7 @@ async function roomsSection() {
     }
     card.append(createElement('div', { children: [createElement('h3', { text: room.name }), photoStrip.childElementCount ? photoStrip : null, createElement('p', { text: room.description || `${room.bed_configuration} · up to ${room.maximum_guests} guests` }), createElement('div', { className: 'listing-meta', children: [createElement('span', { text: room.bed_configuration }), createElement('span', { text: `${room.maximum_guests} guests` }), room.view_type ? createElement('span', { text: room.view_type }) : null, room.room_size_sqm ? createElement('span', { text: `${room.room_size_sqm} m²` }) : null] }), room.amenities?.length ? createElement('p', { className: 'help', text: room.amenities.join(' · ') }) : null] }));
     card.append(createElement('div', { children: [createElement('strong', { className: 'price', text: `${formatMoney(room.base_price, room.currency)} / night base rate` }), createElement('span', { className: 'help', text: `${room.quantity} room${room.quantity === 1 ? '' : 's'} in this type` }), createElement('button', { className: 'button secondary small', text: 'Select room', attrs: { type: 'button', 'data-room-id': room.id } })] }));
-    card.querySelector('[data-room-id]').addEventListener('click', () => { dialog.showModal(); control('roomSelect').value = room.id; populateRatePlans(); updateQuote(); });
+    card.querySelector('[data-room-id]').addEventListener('click', () => { openEnquiry(); if(form.hidden)return; control('roomSelect').value = room.id; populateRatePlans(); updateQuote(); });
     section.append(card);
   }
   return section;
@@ -191,7 +219,7 @@ function publicPricingSection(){
 async function render() {
   clear(container); const listing = state.listing;
   const hero = createElement('div', { className: 'detail-hero' }); await renderPublicListingMedia(hero, listing, { loading: 'eager' });
-  const enquire = createElement('button', { className: 'button aqua', text: 'Send booking enquiry', attrs: { type: 'button' } }); enquire.addEventListener('click', () => { dialog.showModal(); updateQuote(); });
+  const enquire = createElement('button', { className: 'button aqua', text: 'Send booking enquiry', attrs: { type: 'button' } }); enquire.addEventListener('click', () => { openEnquiry(); });
   const save = createElement('button', { className: 'button secondary', text: '♡ Save', attrs: { type: 'button' } }); save.addEventListener('click', () => saveListing(save));
   const trip = createElement('button', { className: 'button secondary', text: '+ Add to My Baa Trip', attrs: { type: 'button' } }); trip.addEventListener('click', () => addToTrip(trip));
   const contact = createElement('div', { className: 'form-actions' });
@@ -233,14 +261,17 @@ function populateBookingForm() {
   control('checkOutDate').value = params.get('checkout') || '';
   control('guestCount').value = params.get('adults') || params.get('guests') || '1';
   control('childrenCount').value = params.get('children') || '0'; control('roomsRequested').value = params.get('rooms') || '1';
-  for(const direction of ['pickup','dropoff']){const select=control(direction==='pickup'?'packagePickupSelect':'packageDropoffSelect');clear(select);select.append(createElement('option',{text:`Use the provider's stated ${direction} arrangement`,attrs:{value:''}}));const packageOptions=(state.listing.package_transfer_options||[]).filter((option)=>option.direction===direction&&option.availability!=='not_available');packageOptions.forEach((option)=>select.append(createElement('option',{text:`${option.location} · ${statusLabel(option.availability)}${option.fee!=null?` · ${formatMoney(option.fee,option.currency)}`:''}`,attrs:{value:option.location_id}})));if(direction==='pickup'&&!packageListing)(state.listing.service_pickup_locations||[]).forEach((option)=>select.append(createElement('option',{text:`${option.location} · ${statusLabel(state.listing.pickup_mode)}`,attrs:{value:option.location_id}})));if(direction==='pickup'){select.previousElementSibling.textContent=packageListing?'Package pickup':'Pickup location';select.closest('.field').hidden=accommodation||select.options.length===1;}}
+  for(const direction of ['pickup','dropoff']){const select=control(direction==='pickup'?'packagePickupSelect':'packageDropoffSelect');clear(select);select.append(createElement('option',{text:`Use the provider's stated ${direction} arrangement`,attrs:{value:''}}));const packageOptions=(state.listing.package_transfer_options||[]).filter((option)=>option.direction===direction&&option.availability!=='not_available');packageOptions.forEach((option)=>select.append(createElement('option',{text:`${option.location} · ${statusLabel(option.availability)}${option.fee!=null?` · ${formatMoney(option.fee,option.currency)}`:''}`,attrs:{value:option.location_id}})));if(direction==='pickup'&&!packageListing)(state.listing.service_pickup_locations||[]).forEach((option)=>select.append(createElement('option',{text:`${option.location} · ${statusLabel(state.listing.pickup_mode)}`,attrs:{value:option.location_id}})));if(direction==='pickup')select.previousElementSibling.textContent=packageListing?'Package pickup':'Pickup location';select.closest('.field').hidden=accommodation||select.options.length===1;}
   renderBookingOptionalExtras();
   const availability = control('availabilitySelect'); clear(availability); availability.append(createElement('option', { text: 'Choose manually', attrs: { value: '' } }));
   state.availability.forEach((slot) => availability.append(createElement('option', { text: `${formatDate(`${slot.available_date}T00:00:00`)} · ${slot.start_time || 'All day'} · ${slot.remaining_spaces} spaces`, attrs: { value: slot.id } })));
+  control('availabilitySelect').closest('.field').hidden=accommodation||!state.availability.length;
+  control('roomSelect').closest('.field').hidden=!accommodation||!state.rooms.length;
   refreshRoomSelect();
   populateRatePlans();
+  if(bookingFieldsBound)return;bookingFieldsBound=true;
   availability.addEventListener('change', () => {
-    const slot = state.availability.find((item) => item.id === availability.value); if (!slot) return;
+    const slot = state.availability.find((item) => item.id === availability.value); if (!slot) {control('guestCount').removeAttribute('max');return;}
     control('requestedDate').value = slot.available_date; control('requestedTime').value = slot.start_time || ''; control('guestCount').max = slot.remaining_spaces; updateQuote();
   });
   control('roomSelect').addEventListener('change', () => { populateRatePlans(); updateQuote(); });
@@ -264,6 +295,7 @@ function populateRatePlans() {
   const select = control('ratePlanSelect'); const previous = select.value; clear(select); select.append(createElement('option', { text: 'Standard room rate (room base price)', attrs: { value: '' } }));
   state.rates.filter((rate) => rate.room_id === control('roomSelect').value).forEach((rate) => select.append(createElement('option', { text: `${rate.name} · ${formatMoney(rate.nightly_price, state.rooms.find(room=>room.id===rate.room_id)?.currency||state.listing.currency)}`, attrs: { value: rate.id } })));
   if ([...select.options].some((option) => option.value === previous)) select.value = previous;
+  select.closest('.field').hidden=state.listing.category!=='accommodation'||select.options.length<=1;
 }
 
 function updateQuote() {
@@ -297,7 +329,9 @@ function updateQuote() {
 
 form.addEventListener('submit', async (event) => {
   event.preventDefault(); const button = form.querySelector('button[type="submit"]'); const enquiryMessage = control('enquiryMessage');
-  const selected = state.availability.find((item) => item.id === control('availabilitySelect').value);
+  if(button.disabled||form.hidden)return;
+  const accommodation=state.listing.category==='accommodation';
+  const selected = accommodation?null:state.availability.find((item) => item.id === control('availabilitySelect').value);
   const adults = positiveInteger(control('guestCount').value); const children = nonNegativeInteger(control('childrenCount').value);
   if (selected && adults + children > selected.remaining_spaces) return setMessage(enquiryMessage, 'Guest count exceeds the remaining spaces.', 'error');
   if (state.listing.category === 'accommodation' && state.rooms.length && !control('roomSelect').value) return setMessage(enquiryMessage, 'No room type is available for the selected stay and travelers.', 'error');
@@ -305,13 +339,15 @@ form.addEventListener('submit', async (event) => {
     setBusy(button, true, 'Sending…');
     const standardPayload={
       p_listing_id:state.listing.id,p_availability_id:selected?.id || null,p_room_id:state.listing.category === 'accommodation' ? (control('roomSelect').value || null) : null,
-      p_rate_plan_id:control('ratePlanSelect').value || null,p_requested_date:control('requestedDate').value,p_check_out_date:control('checkOutDate').value || null,
-      p_requested_time:control('requestedTime').value || null,p_adults:adults,p_children:children,p_rooms:positiveInteger(control('roomsRequested').value),
+      p_rate_plan_id:accommodation?(control('ratePlanSelect').value||null):null,p_requested_date:control('requestedDate').value,p_check_out_date:accommodation?(control('checkOutDate').value||null):null,
+      p_requested_time:accommodation?null:(control('requestedTime').value||null),p_adults:adults,p_children:children,p_rooms:accommodation?positiveInteger(control('roomsRequested').value):1,
       p_guest_full_name:control('guestName').value.trim(),p_guest_email:control('guestEmail').value.trim(),p_guest_phone:control('guestPhone').value.trim(),p_guest_message:control('guestMessage').value.trim() || null
-    };const pricedPayload={...standardPayload,p_optional_component_ids:state.selectedOptionalIds,p_pickup_location_id:control('packagePickupSelect').value||null,p_dropoff_location_id:state.listing.is_package?(control('packageDropoffSelect').value||null):null};
+    };const pricedPayload={...standardPayload,p_optional_component_ids:state.selectedOptionalIds,p_pickup_location_id:control('packagePickupSelect').closest('.field').hidden?null:(control('packagePickupSelect').value||null),p_dropoff_location_id:control('packageDropoffSelect').closest('.field').hidden?null:(control('packageDropoffSelect').value||null)};
     const data=await submitProtectedBooking('single',pricedPayload);
-    form.reset();state.selectedOptionalIds=[];populateBookingForm();
-    setMessage(enquiryMessage, `Enquiry sent. Reference ${data.booking_reference}. ${data.quoted_total==null?'Price confirmation is required.':`Quoted total ${formatMoney(data.quoted_total,data.quote_currency)}.`} The operator must accept and confirm it.`, 'success');
+    setMessage(enquiryMessage);
+    control('bookingReference').textContent=data.booking_reference||'Unavailable';
+    control('bookingQuotedTotal').textContent=data.quoted_total==null?'The operator will confirm the price.':`Quoted total: ${formatMoney(data.quoted_total,data.quote_currency)}.`;
+    form.hidden=true;control('bookingWarning').hidden=true;control('bookingSuccess').hidden=false;control('bookingSuccessHeading').focus();
   } catch (error) { setMessage(enquiryMessage, error.message, 'error'); }
   finally { setBusy(button, false); }
 });

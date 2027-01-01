@@ -6,17 +6,31 @@ import {
   rememberBusiness,
   setPageMessage
 } from './operator-shell.js';
+import { createRegistrationWizard, googleMapsPinLink, parseGoogleMapsPin, validateGoogleMapsLink } from './registration-form.js';
 import { removeImage, signedImageUrl, uploadImage, validateImages } from './storage.js';
 
-const state={client:null,user:null,businesses:[],business:null,record:null,editing:false,creating:false};
+const state={client:null,user:null,businesses:[],business:null,record:null,editing:false,creating:false,accountProfile:null,saving:false};
 const pageMessage=document.getElementById('pageMessage');
 const businessSwitcher=document.getElementById('businessSwitcher');
 const form=document.getElementById('businessForm');
+const wizard=createRegistrationWizard(form,{customValidation(field){
+  try{
+    if(field.id==='businessMapLink')parseGoogleMapsPin(field.value);
+    if(field.id==='businessLogo')validateImages(field.files,{multiple:false});
+    if(field.id==='businessGallery')validateImages(field.files);
+  }catch(error){return error.message;}
+  return '';
+}});
+function updateMapPreview(){
+  const preview=document.getElementById('businessMapPreview');
+  try{const link=validateGoogleMapsLink(val('businessMapLink'));parseGoogleMapsPin(link);preview.hidden=!link;
+    if(link)preview.href=link;else preview.removeAttribute('href');
+  }catch{preview.hidden=true;preview.removeAttribute('href');}
+}
 
 function esc(value=''){return String(value??'').replace(/[&<>"']/g,(c)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function val(id){return document.getElementById(id)?.value?.trim()||'';}
 function nullable(id){return val(id)||null;}
-function numberOrNull(id){const raw=val(id);return raw===''?null:Number(raw);}
 function statusText(value){return String(value||'').replaceAll('_',' ');}
 function statusClass(value){return value==='verified'?'badge-paid':['rejected'].includes(value)?'badge-unpaid':'badge-hold';}
 function ownerBusiness(item){return ['owner','admin'].includes(item?.access_role||'owner');}
@@ -25,13 +39,13 @@ function setBusy(busy,label='Saving…'){
   const button=document.getElementById('businessSubmitButton');
   if(!button)return;
   if(!button.dataset.defaultText)button.dataset.defaultText=button.textContent;
-  button.disabled=busy;button.textContent=busy?label:(state.creating?'Submit business for review':'Save business profile');
+  state.saving=busy;button.disabled=busy;document.getElementById('businessPrevious').disabled=busy;document.getElementById('businessNext').disabled=busy;button.textContent=busy?label:(state.creating?'Submit business for review':'Save business profile');
 }
 
 function resetForm(){
   form.reset();
-  document.getElementById('businessLatitude').value='';
-  document.getElementById('businessLongitude').value='';
+  document.getElementById('businessMapLink').value='';
+  updateMapPreview();wizard.reset();
   document.getElementById('publicContact').checked=true;
   document.getElementById('businessImagePreviews').replaceChildren();
 }
@@ -39,16 +53,18 @@ function resetForm(){
 function populateForm(record){
   resetForm();
   if(!record){
-    document.getElementById('contactPersonName').value=state.user?.user_metadata?.full_name||'';
+    document.getElementById('contactPersonName').value=state.accountProfile?.full_name||state.user?.user_metadata?.full_name||'';
     document.getElementById('businessEmail').value=state.user?.email||'';
+    document.getElementById('businessPhone').value=state.accountProfile?.phone||state.user?.user_metadata?.phone||state.user?.phone||'';
     document.getElementById('businessRegistrationAgreements').hidden=false;
     document.getElementById('businessAccuracyConfirmed').required=true;
     document.getElementById('businessTermsAccepted').required=true;
     return;
   }
-  const map={businessCategory:'category',contactPersonName:'contact_person_name',businessName:'business_name',registrationNumber:'registration_number',businessIsland:'island',businessEmail:'email',businessPhone:'phone',websiteUrl:'website_url',businessAddress:'business_address',businessLatitude:'latitude',businessLongitude:'longitude',businessDescription:'description'};
+  const map={businessCategory:'category',contactPersonName:'contact_person_name',businessName:'business_name',registrationNumber:'registration_number',businessIsland:'island',businessEmail:'email',businessPhone:'phone',websiteUrl:'website_url',businessAddress:'business_address',businessDescription:'description'};
   const category=document.getElementById('businessCategory');if(record.category&&!Array.from(category.options).some(o=>o.value===record.category))category.add(new Option('Existing business type',record.category));
   Object.entries(map).forEach(([id,key])=>{const node=document.getElementById(id);if(node)node.value=record[key]??'';});
+  document.getElementById('businessMapLink').value=record.google_maps_url||googleMapsPinLink(record.latitude,record.longitude);updateMapPreview();
   document.getElementById('publicContact').checked=record.public_contact!==false;
   document.getElementById('businessRegistrationAgreements').hidden=true;
   document.getElementById('businessAccuracyConfirmed').required=false;
@@ -141,6 +157,8 @@ async function refreshBusinesses(preferredId=''){
 
 async function saveBusiness(event){
   event.preventDefault();
+  if(state.saving||!wizard.ready())return;
+  setPageMessage(pageMessage,'');
   const creating=state.creating||!state.record;
   if(creating&&(!document.getElementById('businessAccuracyConfirmed').checked||!document.getElementById('businessTermsAccepted').checked)){
     setPageMessage(pageMessage,'Confirm the information is accurate and accept the platform terms before registering the business.','error');return;
@@ -150,10 +168,12 @@ async function saveBusiness(event){
     setBusy(true,creating?'Submitting…':'Saving…');
     const logo=validateImages(document.getElementById('businessLogo').files,{multiple:false})[0]||null;
     const gallery=validateImages(document.getElementById('businessGallery').files);
+    const mapLink=validateGoogleMapsLink(val('businessMapLink'));
+    const mapPoint=parseGoogleMapsPin(mapLink)||(mapLink&&mapLink===state.record?.google_maps_url?{latitude:state.record.latitude,longitude:state.record.longitude}:null);
     const payload={
       contact_person_name:val('contactPersonName'),business_name:val('businessName'),registration_number:val('registrationNumber'),
       category:val('businessCategory')||state.record?.category,island:val('businessIsland'),email:val('businessEmail'),phone:val('businessPhone'),
-      website_url:nullable('websiteUrl'),business_address:val('businessAddress'),latitude:numberOrNull('businessLatitude'),longitude:numberOrNull('businessLongitude'),
+      website_url:nullable('websiteUrl'),business_address:val('businessAddress'),google_maps_url:mapLink||null,latitude:mapPoint?.latitude??null,longitude:mapPoint?.longitude??null,
       description:val('businessDescription'),public_contact:document.getElementById('publicContact').checked,
       accuracy_confirmed:true,terms_accepted:true
     };
@@ -173,6 +193,7 @@ async function saveBusiness(event){
     hideEditor();await refreshBusinesses(saved.id);setPageMessage(pageMessage,creating?'Business registration submitted for administrator review.':'Business profile saved.','success');
   }catch(error){
     if(creating&&createdId){rememberBusiness(createdId);await refreshBusinesses(createdId).catch(()=>{});setPageMessage(pageMessage,`Business registration was created, but part of the media update failed: ${error.message}`,'warning');}
+    else if(error.code==='23505'&&/registration_number/i.test(error.message||'')){wizard.fieldError('registrationNumber','This registration number is already registered. Check the official number.');setPageMessage(pageMessage,'Correct the registration number and submit again.','error');}
     else setPageMessage(pageMessage,error.message,'error');
   }finally{setBusy(false);}
 }
@@ -186,6 +207,7 @@ async function resubmitBusiness(){
 
 function bind(){
   form.addEventListener('submit',saveBusiness);
+  document.getElementById('businessMapLink').addEventListener('input',updateMapPreview);
   document.getElementById('cancelBusinessEdit').addEventListener('click',()=>{hideEditor();renderStatus();});
   document.getElementById('resubmitBusinessButton').addEventListener('click',resubmitBusiness);
   document.getElementById('registerAnotherBusiness').addEventListener('click',()=>showEditor({creating:true}));
@@ -196,6 +218,7 @@ function bind(){
 async function init(){
   try{
     const base=await initializeOperatorPage('property');Object.assign(state,base);
+    try{const {data,error}=await state.client.from('profiles').select('full_name,phone').eq('id',state.user.id).maybeSingle();if(!error)state.accountProfile=data;}catch{/* Account metadata is the fallback, editable in the form. */}
     state.businesses=state.businesses.filter(ownerBusiness);state.business=state.businesses.find((x)=>x.id===base.business?.id)||state.businesses[0]||null;
     fillBusinessSwitcher(businessSwitcher,state.businesses,state.business);
     bindBusinessSwitcher(businessSwitcher,state,async()=>{state.editing=false;state.creating=false;await loadRecord();});

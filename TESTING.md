@@ -296,3 +296,18 @@ quarantine, payment and traveler cancellation rollback tests. Follow the full
 guest/authenticated, ten-service, rate-limit, CAPTCHA, concurrency and network
 retry checklist in [BOOKING_PROTECTION.md](BOOKING_PROTECTION.md). These checks
 are mandatory before merging Issue 4 or approving a production deployment.
+
+
+### Registration and booking usability branch
+- `npm run test:registration` — coordinate and share link parsing, unsafe URL
+  rejection, untouched contact fields and deliberate edits/clears.
+- `npm run test:browser:registration` — disconnected actual forms at 390px and
+  1366px, required registration number and field errors, step back/forward,
+  editable account phone, guest/traveler contact, relevant listing fields,
+  request status/reference and next request. Uses fake API responses, never a
+  hosted database.
+- `supabase/tests/business_google_maps_link_rollback.sql` — disposable local
+  SQL check of optional Google Maps URL constraint and QA quarantine/public
+  view. Apply the new migration before deploying the registration frontend.
+  Short share links are stored/opened, not resolved server-side; coordinates
+  are available only when explicitly present in a pin link. No paid API.

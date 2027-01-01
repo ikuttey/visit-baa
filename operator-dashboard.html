@@ -32,26 +32,30 @@
 
   <section class="panel" id="propertyEditor">
     <div class="panel-head"><div><span class="eyebrow">Business profile</span><h2 id="editorTitle">Edit business profile</h2><p id="editorDescription">Update public and verification information.</p></div></div>
-    <form id="businessForm" hidden>
-      <div class="form-grid three">
-        <div class="field"><label for="contactPersonName">Contact person</label><input id="contactPersonName" required maxlength="120"></div>
-        <div class="field"><label for="businessName">Business name</label><input id="businessName" required maxlength="180"></div>
-        <div class="field"><label for="businessCategory">Business type</label><select id="businessCategory" required><option value="">Choose your business type</option><option value="guesthouse_hotel">Accommodation (guesthouse, hotel or resort)</option><option value="speedboat_transfer">Transport (boat, private transfer or flight)</option><option value="snorkelling_excursion">Excursion / snorkelling operator</option><option value="dive_centre">Dive centre</option><option value="fishing_operator">Fishing operator</option><option value="watersports_provider">Watersports provider</option><option value="conservation_community">Conservation / community experience</option><option value="restaurant_cafe">Restaurant / café</option><option value="other_tourism_service">Other tourism service</option></select></div><div class="field"><label for="registrationNumber">Registration number</label><input id="registrationNumber" required maxlength="80"></div>
+    <form id="businessForm" novalidate hidden>
+      <p id="businessStepProgress" class="registration-progress" role="status" aria-live="polite"></p>
+      <section data-business-step data-title="Business identity"><h3 tabindex="-1">Business identity</h3><div class="form-grid three">
+        <div class="field"><label for="contactPersonName">Contact person</label><input id="contactPersonName" minlength="2" required maxlength="120"></div>
+        <div class="field"><label for="businessName">Business name</label><input id="businessName" minlength="2" required maxlength="180"></div>
+        <div class="field"><label for="businessCategory">Business type</label><select id="businessCategory" required><option value="">Choose your business type</option><option value="guesthouse_hotel">Accommodation (guesthouse, hotel or resort)</option><option value="speedboat_transfer">Transport (boat, private transfer or flight)</option><option value="snorkelling_excursion">Excursion / snorkelling operator</option><option value="dive_centre">Dive centre</option><option value="fishing_operator">Fishing operator</option><option value="watersports_provider">Watersports provider</option><option value="conservation_community">Conservation / community experience</option><option value="restaurant_cafe">Restaurant / café</option><option value="other_tourism_service">Other tourism service</option></select></div><div class="field"><label for="registrationNumber">Registration number</label><input id="registrationNumber" minlength="2" required maxlength="80"></div>
         <div class="field"><label for="businessIsland">Island</label><select id="businessIsland" required><option>Dharavandhoo</option><option>Dhonfanu</option><option>Eydhafushi</option><option>Fehendhoo</option><option>Fulhadhoo</option><option>Goidhoo</option><option>Hithaadhoo</option><option>Kamadhoo</option><option>Kendhoo</option><option>Kihaadhoo</option><option>Kudarikilu</option><option>Maalhos</option><option>Thulhaadhoo</option></select></div>
+        </div></section>
+      <section data-business-step data-title="Contact and location" hidden><h3 tabindex="-1">Contact and location</h3><div class="form-grid three">
         <div class="field"><label for="businessEmail">Business email</label><input id="businessEmail" type="email" required maxlength="254"></div>
-        <div class="field"><label for="businessPhone">Phone or WhatsApp</label><input id="businessPhone" required maxlength="50"></div>
-        <details class="field full"><summary>Optional website and map location</summary><div class="form-grid three"><div class="field full"><label for="websiteUrl">Website or social link</label><input id="websiteUrl" type="url" maxlength="500"></div>
-        
-        <div class="field"><label for="businessLatitude">Latitude</label><input id="businessLatitude" type="number" min="-90" max="90" step="0.000001" placeholder="Optional"></div>
-        <div class="field"><label for="businessLongitude">Longitude</label><input id="businessLongitude" type="number" min="-180" max="180" step="0.000001" placeholder="Optional"></div>
-        </div></details><div class="field full"><label for="businessAddress">Business address</label><textarea id="businessAddress" required maxlength="1000"></textarea></div><div class="field full"><label for="businessDescription">Business description</label><textarea id="businessDescription" required minlength="20" maxlength="1500"></textarea></div>
+        <div class="field"><label for="businessPhone">Phone or WhatsApp</label><input id="businessPhone" type="tel" autocomplete="tel" required maxlength="50"><small>Use your account number or enter a different business number.</small></div>
+        <div class="field full"><label for="businessAddress">Business address</label><textarea id="businessAddress" required maxlength="1000"></textarea></div>
+        <div class="field full"><label for="websiteUrl">Website or social link (optional)</label><input id="websiteUrl" type="url" maxlength="500"></div>
+        <div class="field full"><label for="businessMapLink">Google Maps link (optional)</label><input id="businessMapLink" type="url" inputmode="url" maxlength="2048" placeholder="Paste a Google Maps link"><small>Open your business location in Google Maps and paste its share link. A full pin link also places it on the map; short links can be opened directly. Leave blank to skip.</small><a id="businessMapPreview" class="text-button" target="_blank" rel="noopener noreferrer" hidden>Check location on Google Maps</a></div>
+      </div></section>
+      <section data-business-step data-title="Description and review" hidden><h3 tabindex="-1">Description and review</h3><div class="form-grid three">
+        <div class="field full"><label for="businessDescription">Business description</label><textarea id="businessDescription" required minlength="20" maxlength="1500"></textarea></div>
         <div class="field"><label for="businessLogo">Upload or replace logo</label><input id="businessLogo" type="file" accept="image/jpeg,image/png,image/webp"><small id="logoHelp">JPG, PNG or WebP; maximum 5 MB.</small></div>
         <div class="field"><label for="businessGallery">Add business photographs</label><input id="businessGallery" type="file" accept="image/jpeg,image/png,image/webp" multiple><small id="galleryHelp">Add property and business photographs.</small></div>
         <div class="field full"><label class="checkbox"><input id="publicContact" type="checkbox"><span>Allow approved public listings to show business contact details.</span></label></div>
         <div id="businessRegistrationAgreements" class="field full" hidden><label class="checkbox"><input id="businessAccuracyConfirmed" type="checkbox"><span>I confirm that the business and contact information supplied is accurate.</span></label><label class="checkbox" style="margin-top:10px"><input id="businessTermsAccepted" type="checkbox"><span>I agree to the Visit Baa platform terms and listing rules.</span></label></div>
         <div id="businessImagePreviews" class="preview-grid field full"></div>
-      </div>
-      <div class="form-actions"><button class="button aqua" id="businessSubmitButton" type="submit">Save business profile</button><button class="button secondary" id="resubmitBusinessButton" type="button" hidden>Resubmit for review</button><button class="button secondary" id="cancelBusinessEdit" type="button" hidden>Cancel editing</button></div>
+      </div></section>
+      <div class="form-actions registration-navigation"><button class="button secondary" id="businessPrevious" type="button" hidden>Back</button><button class="button aqua" id="businessNext" type="button">Continue</button><button class="button aqua" id="businessSubmitButton" type="submit" hidden>Save business profile</button><button class="button secondary" id="resubmitBusinessButton" type="button" hidden>Resubmit for review</button><button class="button secondary" id="cancelBusinessEdit" type="button" hidden>Cancel editing</button></div>
     </form>
   </section>
 </main>

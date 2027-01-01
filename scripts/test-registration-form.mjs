@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {validateGoogleMapsLink,parseGoogleMapsPin,googleMapsPinLink,fillUntouchedContact} from '../assets/js/registration-form.js';
+assert.equal(validateGoogleMapsLink(''),'');assert.equal(parseGoogleMapsPin(''),null);
+const link=googleMapsPinLink(5.157,73.13);
+assert.deepEqual(parseGoogleMapsPin(link),{latitude:5.157,longitude:73.13});
+assert.deepEqual(parseGoogleMapsPin('https://www.google.com/maps/place/Hotel/@1,2,17z/data=!3d5.1!4d73.2'),{latitude:5.1,longitude:73.2});
+assert.equal(parseGoogleMapsPin('https://www.google.com/maps/@5,73,12z'),null);
+assert.equal(validateGoogleMapsLink('https://maps.app.goo.gl/Abc123?g_st=ic'),'https://maps.app.goo.gl/Abc123?g_st=ic');
+assert.equal(parseGoogleMapsPin('https://maps.app.goo.gl/Abc123'),null);
+for(const url of ['https://google.com.evil.invalid/maps','https://google.com@evil.invalid/maps','javascript:alert(1)','https://maps.app.goo.gl.evil.invalid/Abc','https://google.com:1234/maps','http://google.com/maps','https://www.google.com/maps?q=91,73','https://www.google.com/maps?q=5,181'])assert.throws(()=>parseGoogleMapsPin(url));
+const fields={name:{value:'Typed by user'},phone:{value:''},email:{value:''}};
+fillUntouchedContact(id=>fields[id],{name:'Profile name',phone:'123',email:'profile@example.invalid'},new Set(['email']));
+assert.equal(fields.name.value,'Typed by user');assert.equal(fields.phone.value,'123');assert.equal(fields.email.value,'');
+console.log('PASS: optional long/short Maps links, pinned coordinates, invalid URL/range, camera not pin, contact edits and explicit clear preserved.');
