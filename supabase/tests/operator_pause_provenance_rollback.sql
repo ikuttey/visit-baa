@@ -9,8 +9,8 @@ begin
  perform set_config('request.jwt.claim.sub',b.owner_id::text,true);
  perform set_config('request.jwt.claims',json_build_object('sub',b.owner_id,'role','authenticated')::text,true);
  execute 'set local role authenticated';
- insert into public.listings(business_id,title,category,island,summary,description,price,price_unit,max_capacity,available_spaces,sellable_spaces,status,is_active)
- values(b.id,'QA pause','accommodation',b.island,'QA transaction only','Synthetic pause test.',10,'per_person',10,10,10,'draft',false) returning id into l;
+ insert into public.listings(business_id,title,category,island,summary,description,price,price_unit,max_capacity,available_spaces,sellable_spaces,status,is_active,property_type,room_type,maximum_guests,number_of_rooms)
+ values(b.id,'QA pause','accommodation',b.island,'QA transaction only','Synthetic accommodation room for rollback-only pause provenance and linked content regression testing.',90,'per_room_per_night',8,4,4,'draft',false,'Guesthouse','Double',2,4) returning id into l;
  insert into public.accommodation_rooms(listing_id,name,maximum_guests,adult_capacity,child_capacity,bed_configuration,quantity,base_price)
  values(l,'QA Double',2,2,0,'Double bed',4,90) returning id into room;
  update public.listings set status='pending_review' where id=l;

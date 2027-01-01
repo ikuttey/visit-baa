@@ -24,6 +24,15 @@ try{
  browser=await chromium.launch(browserLaunchOptions());
  const traveler=await browser.newPage({viewport:{width:390,height:844}});
  const owner=await browser.newPage({viewport:{width:1366,height:900}});
+ const diagnostics=[];
+ for(const page of [traveler,owner]){
+   page.on('console',m=>{if(m.type()==='error')diagnostics.push({type:'console',message:m.text()});});
+   page.on('pageerror',e=>diagnostics.push({type:'pageerror',message:e.message}));
+   page.on('response',async res=>{if(/booking-gateway|booking-proxy|\/functions\/v1\//.test(res.url())){
+     const entry={type:'gateway',url:res.url().split('?')[0],status:res.status()};diagnostics.push(entry);
+     try{entry.body=(await res.text()).slice(0,2000);}catch{}
+   }});
+ }
  // The browser exercises the real UI/Auth/Worker/Edge/DB. Only the third-party
  // provider is simulated here; the public real dummy endpoint is tested separately.
  await traveler.route('https://challenges.cloudflare.com/turnstile/v0/api.js**',route=>route.fulfill({contentType:'text/javascript',body:'window.turnstile={render(node,options){const b=document.createElement("button");b.textContent="Complete local test challenge";b.onclick=()=>options.callback("local-fixture-"+crypto.randomUUID());node.append(b);return node},remove(node){node.replaceChildren()}}'}));
@@ -39,7 +48,18 @@ try{
  await traveler.getByRole('button',{name:'Send booking enquiry'}).click();
  await traveler.locator('#guestName').fill('QA browser traveler');await traveler.locator('#guestEmail').fill('qa-browser-traveler@example.invalid');await traveler.locator('#guestPhone').fill('+960 7770001');
  await traveler.locator('#enquiryForm button[type=submit]').click();
- await traveler.getByRole('button',{name:'Complete local test challenge'}).click({timeout:30000});
+ try{
+   await traveler.getByRole('button',{name:'Complete local test challenge'}).click({timeout:30000});
+ }catch(error){
+   const state=await traveler.evaluate(()=>({
+     messages:[...document.querySelectorAll('[role="alert"],[aria-live],#enquiryMessage,#bookingMessage')].map(e=>e.innerText),
+     invalid:[...document.querySelectorAll('#enquiryForm :invalid')].map(e=>({id:e.id,name:e.name,message:e.validationMessage})),
+     formText:document.querySelector('#enquiryForm')?.innerText,
+     bodyText:document.body.innerText.slice(-6000)
+   }));
+   console.error('LOCAL BOOKING DIAGNOSTICS',JSON.stringify({state,diagnostics}));
+   throw error;
+ }
  await traveler.getByText(/Enquiry sent. Reference|Request sent - not confirmed yet/).waitFor({timeout:30000});
  const [booking,reference]=sql(`select id,booking_reference from public.booking_enquiries where listing_id='${listing}'`).split('|');
  assert.match(booking,/^[0-9a-f-]{36}$/);assert.ok(reference);verifyInventory('4|0|0');
