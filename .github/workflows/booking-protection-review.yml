@@ -41,7 +41,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: '3.8.0'
       - name: Add synthetic administrator prerequisite to disposable checkout only
         run: cp supabase/tests/local_ci_legacy_admin_fixture.sql supabase/migrations/20260821190515_local_ci_admin_fixture.sql
       - name: Start disposable local database (no remote link or credentials)
@@ -106,6 +106,12 @@ jobs:
       - name: Marketplace browser checks against local catalog
         if: ${{ !cancelled() && steps.local_browser_config.outcome == 'success' }}
         run: npm run test:browser:marketplace
+      - name: Actual Cloudflare public dummy Siteverify pass, fail and duplicate checks
+        if: ${{ !cancelled() && steps.local_browser_config.outcome == 'success' }}
+        run: node scripts/test-turnstile-dummy.mjs
+      - name: Real local browser booking lifecycle (provider contract fixture)
+        if: ${{ !cancelled() && steps.local_browser_config.outcome == 'success' }}
+        run: bash scripts/run-local-booking-browser.sh
       - name: Stop disposable local database
         if: always()
-        run: supabase stop --no-backup
+        run: if command -v supabase >/dev/null; then supabase stop --no-backup; fi

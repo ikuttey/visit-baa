@@ -205,3 +205,46 @@ staging infrastructure with staging credentials before launch.
   show `pages build and deployment` for pushes to main, including commits whose
   checks failed. Treat every main push as a production release; no main push or
   Pages setting change is permitted during review.
+
+## Free disposable CI (no new Supabase project)
+The review workflow uses a public repository's standard GitHub-hosted Linux
+runner and a temporary Docker Supabase stack. It never calls `supabase link`,
+uses no hosted project keys, and does not deploy. Do not run its synthetic SQL
+fixtures on a hosted database. The local browser lifecycle starts the Worker
+with Wrangler local mode and the Edge Function with the local CLI. The real
+Cloudflare public dummy Siteverify pass/fail/duplicate keys are checked
+separately. Cloudflare dummy success deliberately returns example.com and lacks
+the booking action, so it cannot satisfy our production validation. For the
+local full browser flow a throwaway checkout substitutes only the external
+provider endpoint, using a one-use fixture response with the correct
+hostname/action; the actual Worker, Edge, JWT, rate-limit, SQL and inventory
+logic run unchanged. This does not verify live Turnstile scoring, real widgets
+or production network/hostname behavior.
+
+## Pre-launch gate (requires owner approval)
+- Review both branches and green isolated CI results; no merge or deployment
+  until owner explicitly approves. GitHub Pages deployment is automatically
+  triggered on main pushes; treat a merge to main as a public deployment.
+- Obtain a verified, restorable database backup (schema, roles, data and
+  Storage object inventory/backup); keep credentials outside the repository.
+  Verify a restore in an isolated local stack. Record the existing deployed
+  frontend commit and migration head, service configuration and Worker version.
+- Verify free plan limits and available quota. No paid API or hosted project is
+  needed for this local review. Real Turnstile credentials must be configured
+  privately in the account before launch. Verify actual widget, action,
+  hostname, proxy, allowed origins, usage limits and rate-limit binding in an
+  approved non-production configuration. Check 429, replay and failure cases.
+- Apply reviewed migrations only after explicit production approval. Deploy
+ /configure the Edge Function and Worker in the coordinated rollout before
+  exposing the new frontend; gateway migration revokes legacy booking RPCs.
+  Plan maintenance window or feature gate so existing clients cannot use a
+  partially applied setup. Confirm cron job and completed-key retention.
+- Smoke test approved test accounts after owner approval: guest/account
+  bookings, payment-free request, operator accept/confirm, cancellation,
+  inventory, mobile UI and duplicate retry. Never use real customer bookings.
+- Rollback: stop the release; restore previous frontend commit and approved
+  compatible Worker/Edge version; prefer a forward corrective migration that
+  preserves new bookings, idempotency records, and security. Do NOT blindly
+  regrant anonymous RPC execution or restore a database over new bookings.
+  If a restore is necessary, freeze writes, reconcile post-backup records,
+  and use the tested backup under owner approval.
