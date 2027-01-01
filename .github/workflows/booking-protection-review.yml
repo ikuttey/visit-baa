@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: npm
       - name: Use disconnected QA config (never a live project)
         run: cp config.example.js config.js
@@ -88,7 +88,7 @@ jobs:
       - uses: actions/setup-node@v4
         if: ${{ !cancelled() && steps.concurrent_cancel.outcome == 'success' }}
         with:
-          node-version: '20'
+          node-version: '22'
           cache: npm
       - name: Configure browser tests against the disposable local API only
         id: local_browser_config
@@ -109,9 +109,13 @@ jobs:
       - name: Actual Cloudflare public dummy Siteverify pass, fail and duplicate checks
         if: ${{ !cancelled() && steps.local_browser_config.outcome == 'success' }}
         run: node scripts/test-turnstile-dummy.mjs
+      - name: Actual Cloudflare dummy widget in browser
+        if: ${{ !cancelled() && steps.local_browser_config.outcome == 'success' }}
+        run: node scripts/test-turnstile-dummy-widget.mjs
       - name: Real local browser booking lifecycle (provider contract fixture)
         if: ${{ !cancelled() && steps.local_browser_config.outcome == 'success' }}
         run: bash scripts/run-local-booking-browser.sh
       - name: Stop disposable local database
         if: always()
         run: if command -v supabase >/dev/null; then supabase stop --no-backup; fi
+
