@@ -56,7 +56,7 @@ jobs:
       - name: Execute existing rollback workflows through gateway
         run: |
           failed=0
-          for script in maldives_business_date_rollback.sql maldives_advance_notice_rollback.sql traveler_profile_phone_rollback.sql traveler_cancel_inventory_rollback.sql operator_payment_review_rollback.sql promotion_eligibility_rollback.sql operator_room_pricing_external_edit_rollback.sql qa_business_quarantine_rollback.sql; do
+          for script in booking_gateway_cleanup_rollback.sql maldives_business_date_rollback.sql maldives_advance_notice_rollback.sql traveler_profile_phone_rollback.sql traveler_cancel_inventory_rollback.sql operator_payment_review_rollback.sql promotion_eligibility_rollback.sql operator_room_pricing_external_edit_rollback.sql qa_business_quarantine_rollback.sql; do
             echo "Running local rollback test: $script"
             docker exec -i supabase_db_visit-baa psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "supabase/tests/$script" || failed=1
           done

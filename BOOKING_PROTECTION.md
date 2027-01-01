@@ -57,10 +57,11 @@ marketplace continues to use the existing public Supabase client and RLS.
 
 1. Create/identify a separate Supabase staging project and staging operator,
    administrator and traveler fixtures. Review the migration history and
-   apply all six branch migrations in filename order to **staging only**.
+   apply all seven branch migrations in filename order to **staging only**.
    Gateway migration is `20270101000400_booking_gateway.sql`; follow it with
    `20270101000500_maldives_advance_notice.sql` and
-   `20270101000600_booking_gateway_rate_config.sql`. The old RPCs stop
+   `20270101000600_booking_gateway_rate_config.sql` and
+   `20270101000700_booking_gateway_cleanup.sql`. The old RPCs stop
    accepting browser calls when it applies, so do not apply it to production
    independently of the matching frontend and gateway.
 2. Create a Turnstile widget with the staging site's hostname, record its
@@ -120,8 +121,11 @@ marketplace continues to use the existing public Supabase client and RLS.
   configuration fails closed.
 - Verify dialog keyboard focus/cancel, mobile widths, success/error/slow
   network behavior, and no contacts/tokens/secrets in browser or app logs.
-- Schedule deletion of stale rate buckets (e.g. older than 48 hours) and
-  expired incomplete journal entries through a privileged maintenance task.
+- Migration 20270101000700 schedules cleanup hourly at minute 17. It deletes
+  rate buckets older than 48 hours and unfinished tickets expired for over one
+  hour, in batches of at most 10,000 each; it skips rows locked by active
+  transactions. Completed keys are never deleted. Verify the cron job and
+  run `supabase/tests/booking_gateway_cleanup_rollback.sql` on local/staging.
   Do not delete completed idempotency keys while retries may still occur;
   determine retention with privacy/business requirements before release.
   Never run broad deletes against production from a QA session.
@@ -179,3 +183,25 @@ a lost-result replay, ten selected services, atomic rollback when the second
 service fails, retry with the same verified key and rejection of eleven.
 Provider CAPTCHA and external Worker/Auth must still be checked on dedicated
 staging infrastructure with staging credentials before launch.
+
+
+## Separate staging provisioning checklist
+
+- Create an isolated Supabase project, never link to the production project. A
+  fresh database needs a **real dedicated staging administrator** before the
+  historical 20260821190516 backfill. Apply the earlier migrations in sequence,
+  provision the admin Auth account through the staging dashboard, and assign
+  its admin role through the authorized database bootstrap steps in SETUP.md.
+  Do not copy real customer data, production keys or the local-CI admin fixture
+  into hosted staging. Disable outbound notification delivery and use only
+  dedicated test identities. Complete the remaining migrations in order.
+- Choose a separate staging website origin and Turnstile widget allowed hostname.
+  Create a distinct Worker and rate-limit binding. Follow the setup above; set
+  secrets locally or in the provider dashboard, not chat, source or logs.
+  Share only the staging project ref, staging HTTPS website/Worker URLs and
+  public site key. A separate static staging build must use only staging public
+  config; never publish staging via production main.
+- Repository metadata reports Pages enabled. Historical GitHub Actions runs
+  show `pages build and deployment` for pushes to main, including commits whose
+  checks failed. Treat every main push as a production release; no main push or
+  Pages setting change is permitted during review.
