@@ -18,7 +18,9 @@ const pending={...verified,id:'00000000-0000-4000-8000-000000000011',business_na
 const businesses=${twoBusinesses?'[pending,verified]':'[verified]'};
 const fixture=${JSON.stringify(fixture)};
 window.__operatorTestCalls=[];
-const today=new Date();const day=new Date(today.getTime()-today.getTimezoneOffset()*60000).toISOString().slice(0,10);
+// Independent fixture date reference: the business day is in Maldives, not
+// the GitHub runner's timezone. Preserve room-price and stock assertions.
+const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Indian/Maldives',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(({type,value})=>[type,value]));const day=parts.year+'-'+parts.month+'-'+parts.day;const weekday=new Date(day+'T12:00:00Z').getUTCDay();
 if(fixture==='transport')verified.category='speedboat_transfer';if(fixture==='experiences')verified.category='snorkelling_excursion';
 const rows={
  user_roles:[{user_id:user.id,role:'operator'}],businesses,
@@ -43,7 +45,7 @@ if(fixture==='experiences'){
 }
 if(fixture==='transport'){
  rows.listings=[{id:'route-a',business_id:verified.id,title:'Test transfer',category:'transfer',status:'published',currency:'USD'}];
- rows.listing_schedule_rules=[{id:'rule-a',listing_id:'route-a',start_time:'09:00:00',end_time:'10:00:00',day_of_week:today.getDay(),capacity:15,valid_from:day,is_active:true}];
+ rows.listing_schedule_rules=[{id:'rule-a',listing_id:'route-a',start_time:'09:00:00',end_time:'10:00:00',day_of_week:weekday,capacity:15,valid_from:day,is_active:true}];
  rows.availability=[{id:'departure-a',listing_id:'route-a',schedule_rule_id:'rule-a',available_date:day,start_time:'09:00:00',end_time:'10:00:00',sellable_capacity:15,max_capacity:15,remaining_spaces:12,held_spaces:1,booked_spaces:2,external_booked_spaces:0,stop_sell:false,is_blocked:false}];
  rows.booking_enquiries=[{id:'booking-a',business_id:verified.id,availability_id:'departure-a',booking_reference:'VB-TEST',guest_full_name:'Test Visit Baa Guest',guest_count:2,status:'confirmed'}];
  rows.listing_schedule_exceptions=[{listing_id:'route-a',available_date:day,start_time:'09:00:00',note:'Existing note',override_capacity:15,is_cancelled:false}];

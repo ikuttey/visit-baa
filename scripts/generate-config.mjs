@@ -10,7 +10,9 @@ if (missing.length) {
 const config = {
   supabaseUrl: process.env.SUPABASE_URL,
   supabaseAnonKey: process.env.SUPABASE_ANON_KEY,
-  siteUrl: process.env.SITE_URL || ''
+  siteUrl: process.env.SITE_URL || '',
+  bookingGatewayUrl: process.env.BOOKING_GATEWAY_URL || '',
+  turnstileSiteKey: process.env.TURNSTILE_SITE_KEY || ''
 };
 
 const output = `// Generated at build time. Contains public browser configuration only.\nwindow.BAA_CONFIG = Object.freeze(${JSON.stringify(config, null, 2)});\n`;

@@ -23,7 +23,9 @@ await cp(path.join(root, 'assets'), path.join(dist, 'assets'), { recursive: true
 const config = {
   supabaseUrl: process.env.SUPABASE_URL,
   supabaseAnonKey: process.env.SUPABASE_ANON_KEY,
-  siteUrl: process.env.SITE_URL || ''
+  siteUrl: process.env.SITE_URL || '',
+  bookingGatewayUrl: process.env.BOOKING_GATEWAY_URL || '',
+  turnstileSiteKey: process.env.TURNSTILE_SITE_KEY || ''
 };
 await writeFile(
   path.join(dist, 'config.js'),

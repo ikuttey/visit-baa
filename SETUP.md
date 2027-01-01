@@ -268,3 +268,11 @@ existing `availability` table for activity sessions.
 - Add active directional route details and date availability to published transfer listings before launching the Island Hopping planner.
 - An AI itinerary endpoint is intentionally not configured. The structured manta planner remains functional without one; any future AI integration must run through a protected server or Edge Function.
 - Online payment is intentionally not implemented.
+
+## Booking protection (Issue 4 review branch)
+
+Guest booking remains supported through the trusted booking gateway. Configure
+the staging-only CAPTCHA, authenticated ingress, Edge secrets and frontend
+public keys using [BOOKING_PROTECTION.md](BOOKING_PROTECTION.md). Do not apply
+the booking gateway migration independently of the matching release or to
+production without explicit approval.

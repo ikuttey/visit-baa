@@ -1,0 +1,103 @@
+name: Booking protection review (isolated)
+on:
+  push:
+    branches: [fix/booking-spam-protection, fix/booking-notice-protection-regression]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  isolated-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - name: Use disconnected QA config (never a live project)
+        run: cp config.example.js config.js
+      - run: npm ci
+      - run: npm run check
+      - run: npm run test:booking-gateway
+      - id: browser_install
+        run: npx playwright install --with-deps chromium
+      - name: Full disconnected regression suite
+        if: ${{ !cancelled() && steps.browser_install.outcome == 'success' }}
+        run: npm test
+      - name: Isolated facilities browser regression
+        if: ${{ !cancelled() && steps.browser_install.outcome == 'success' }}
+        run: npm run test:browser:facilities
+      - name: Isolated booking browser regression
+        if: ${{ !cancelled() && steps.browser_install.outcome == 'success' }}
+        run: npm run test:browser:booking-gateway
+  local-sql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Add synthetic administrator prerequisite to disposable checkout only
+        run: cp supabase/tests/local_ci_legacy_admin_fixture.sql supabase/migrations/20260821190515_local_ci_admin_fixture.sql
+      - name: Start disposable local database (no remote link or credentials)
+        run: supabase start
+      - name: Apply local migration history
+        run: supabase migration up --local
+      - name: Execute rollback-only gateway SQL checks against local container
+        run: docker exec -i supabase_db_visit-baa psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/booking_gateway_staging.sql
+      - name: Seed only local synthetic QA businesses
+        run: docker exec -i supabase_db_visit-baa psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/local_ci_business_fixtures.sql
+      - name: Execute existing rollback workflows through gateway
+        run: |
+          failed=0
+          for script in maldives_business_date_rollback.sql maldives_advance_notice_rollback.sql traveler_profile_phone_rollback.sql traveler_cancel_inventory_rollback.sql operator_payment_review_rollback.sql promotion_eligibility_rollback.sql operator_room_pricing_external_edit_rollback.sql qa_business_quarantine_rollback.sql; do
+            echo "Running local rollback test: $script"
+            docker exec -i supabase_db_visit-baa psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "supabase/tests/$script" || failed=1
+          done
+          exit "$failed"
+      - name: Concurrent cancellation and duplicate retry, disposable local database only
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          psql_local() { docker exec -i supabase_db_visit-baa psql -U postgres -d postgres -v ON_ERROR_STOP=1 "$@"; }
+          psql_local < supabase/tests/local_ci_concurrent_cancel_setup.sql
+          docker exec -i -e PGAPPNAME=qa-cancel-first supabase_db_visit-baa psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/local_ci_concurrent_cancel_call.sql & first=$!
+          for i in {1..30}; do
+            if [[ "$(psql_local -Atc "select count(*) from pg_stat_activity where application_name='qa-cancel-first' and wait_event='PgSleep'")" == 1 ]]; then break; fi
+            sleep .1
+          done
+          docker exec -i -e PGAPPNAME=qa-cancel-second supabase_db_visit-baa psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/local_ci_concurrent_cancel_call.sql & second=$!
+          overlap=0
+          for i in {1..30}; do
+            if [[ "$(psql_local -Atc "select count(*) from pg_stat_activity where application_name='qa-cancel-second' and wait_event_type='Lock'")" == 1 ]]; then overlap=1; break; fi
+            sleep .1
+          done
+          wait "$first"; wait "$second"
+          test "$overlap" = 1
+          psql_local < supabase/tests/local_ci_concurrent_cancel_verify.sql
+      - uses: actions/setup-node@v4
+        if: ${{ !cancelled() }}
+        with:
+          node-version: '20'
+          cache: npm
+      - name: Configure browser tests against the disposable local API only
+        id: local_browser_config
+        if: ${{ !cancelled() }}
+        run: |
+          set -eo pipefail
+          eval "$(supabase status -o env)"
+          test "$API_URL" = "http://127.0.0.1:54321"
+          SUPABASE_URL="$API_URL" SUPABASE_ANON_KEY="$ANON_KEY" npm run config
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Public browser checks against local catalog
+        if: ${{ !cancelled() && steps.local_browser_config.outcome == 'success' }}
+        run: npm run test:browser:public
+      - name: Marketplace browser checks against local catalog
+        if: ${{ !cancelled() && steps.local_browser_config.outcome == 'success' }}
+        run: npm run test:browser:marketplace
+      - name: Stop disposable local database
+        if: always()
+        run: supabase stop --no-backup

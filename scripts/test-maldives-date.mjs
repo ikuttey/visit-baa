@@ -27,3 +27,7 @@ for(const name of ['create_booking_request','fill_enquiry_ownership','set_paymen
 }
 assert.doesNotMatch(migration.replace(/--[^\n]*/g,''),/\bcurrent_date\b/i,'new server definitions must not use UTC current_date');
 console.log('Maldives 00:30, 04:59, 05:00, midnight and date arithmetic regression passed.');
+const notice = await read('supabase/migrations/20270101000500_maldives_advance_notice.sql');
+assert.equal([...notice.matchAll(/\(p_requested_date::timestamp at time zone 'Indian\/Maldives'\)\s*-\s*now\(\)/gi)].length,3,'all three booking notice checks use Maldives midnight');
+assert.doesNotMatch(notice,/p_requested_date::timestamp\s*-\s*now\(\)/);
+console.log('All three advance-notice definitions use Maldives midnight.');

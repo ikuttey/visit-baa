@@ -1,6 +1,6 @@
 begin;
 do $qa$
-declare b public.businesses; traveler_id uuid; outsider uuid; fin_staff uuid; admin_id uuid; l_id uuid; r_id uuid; t_id uuid; item_id uuid; key_id uuid:=gen_random_uuid(); q1 public.booking_enquiries; pay_id uuid; pay2 uuid; pay3 uuid; d date:=current_date+10; n int;
+declare b public.businesses; traveler_id uuid; outsider uuid; fin_staff uuid; admin_id uuid; l_id uuid; r_id uuid; t_id uuid; item_id uuid; key_id uuid:=gen_random_uuid(); q1 public.booking_enquiries; pay_id uuid; pay2 uuid; pay3 uuid; d date:=current_date+10; n int; invalid_item uuid; v_payload jsonb; v_gateway jsonb;
 begin
  select * into b from public.businesses where business_name like 'Visit Baa QA%' and status='verified' and is_active order by id limit 1;
  -- Temporarily unhide the dedicated fixture only inside this rollback transaction.
@@ -29,9 +29,49 @@ begin
  perform set_config('request.jwt.claims',json_build_object('sub',traveler_id,'role','authenticated')::text,true);
  insert into public.trips(user_id,name,start_date,end_date,adult_count,rooms_requested) values(traveler_id,'QA test trip',d,d+2,2,1) returning id into t_id;
  insert into public.trip_items(trip_id,listing_id,item_kind,planned_date,planned_end_date,room_id,adult_count,rooms_requested,draft_subtotal,quote_currency,price_unit,deposit_percentage) values(t_id,l_id,'accommodation',d,d+2,r_id,2,1,180,'USD','per_room_per_night',50) returning id into item_id;
- select * into q1 from public.request_trip_bookings(t_id,key_id);
+ -- Two services: the first is valid, the second has a stale total. The
+ -- entire batch must roll back, while the verified ticket remains reusable.
+ insert into public.trip_items(trip_id,listing_id,item_kind,planned_date,planned_end_date,room_id,adult_count,rooms_requested,draft_subtotal,quote_currency,price_unit,deposit_percentage,sort_order)
+ values(t_id,l_id,'accommodation',d+1,d+2,r_id,2,1,91,'USD','per_room_per_night',50,100) returning id into invalid_item;
+ -- Eleven selected services must be rejected before any inventory changes.
+ insert into public.trip_items(trip_id,listing_id,item_kind,planned_date,planned_end_date,room_id,adult_count,rooms_requested,draft_subtotal,quote_currency,price_unit,deposit_percentage,sort_order)
+ select t_id,l_id,'accommodation',d+day_offset,d+day_offset+1,r_id,2,1,90,'USD','per_room_per_night',50,100+day_offset from generate_series(2,10) as offsets(day_offset);
+ v_payload:=jsonb_build_object('p_trip_id',t_id);
+ execute 'reset role';
+ execute 'set local role service_role';
+ perform public.booking_gateway_authorize(key_id,traveler_id,'trip',v_payload);
+ begin
+   perform public.booking_gateway_submit(key_id,traveler_id,'trip',v_payload);
+   raise exception 'TEST FAILURE: eleven services were accepted';
+ exception when others then if sqlerrm not like '%Select no more than 10 services per submission%' then raise;end if;end;
+ execute 'reset role';
+ if exists(select 1 from public.booking_enquiries where trip_id=t_id) then raise exception 'Oversized trip created bookings';end if;
+ execute 'set local role authenticated';
+ delete from public.trip_items where trip_id=t_id and sort_order>100;
+ execute 'reset role';
+ execute 'set local role service_role';
+ begin
+   perform public.booking_gateway_submit(key_id,traveler_id,'trip',v_payload);
+   raise exception 'TEST FAILURE: partial trip was accepted';
+ exception when others then if sqlerrm not like '%Published price changed for a selected service%' then raise;end if;end;
+ execute 'reset role';
+ if exists(select 1 from public.booking_enquiries where trip_id=t_id) then raise exception 'Partial trip created a booking';end if;
+ if public.booking_gateway_lookup(key_id,traveler_id,'trip',v_payload)->>'state'<>'verified' then raise exception 'Verified retry ticket lost';end if;
+ execute 'set local role authenticated';
+ delete from public.trip_items where id=invalid_item;
+ execute 'reset role';
+ execute 'set local role service_role';
+ v_gateway:=public.booking_gateway_submit(key_id,traveler_id,'trip',v_payload);
+ execute 'reset role';
+ execute 'set local role authenticated';
+ select * into q1 from public.booking_enquiries where id=(v_gateway->'result'->0->>'id')::uuid;
  if q1.id is null or q1.quoted_total<>180 or q1.deposit_amount<>90 or q1.payment_status<>'unpaid' then raise exception 'Trip booking did not set correct deposit/total % % %',q1.quoted_total,q1.deposit_amount,q1.payment_status;end if;
- select count(*) into n from public.request_trip_bookings(t_id,key_id);
+ execute 'reset role';
+ execute 'set local role service_role';
+ v_gateway:=public.booking_gateway_submit(key_id,traveler_id,'trip',v_payload);
+ n:=jsonb_array_length(v_gateway->'result');
+ execute 'reset role';
+ execute 'set local role authenticated';
  if n<>1 or (select count(*) from public.booking_enquiries where trip_id=t_id)<>1 then raise exception 'Trip retry was not idempotent';end if;
  perform set_config('request.jwt.claim.sub',b.owner_id::text,true);
  perform set_config('request.jwt.claims',json_build_object('sub',b.owner_id,'role','authenticated')::text,true);

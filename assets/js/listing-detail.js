@@ -1,3 +1,4 @@
+import { submitProtectedBooking } from './booking-gateway.js';
 import { maldivesToday } from './maldives-date.js';
 import { roomDisplayName } from './pricing.js';
 import { requirePublicSupabase, requireSupabase, showConfigurationNotice, siteUrl } from './supabase-client.js';
@@ -308,8 +309,7 @@ form.addEventListener('submit', async (event) => {
       p_requested_time:control('requestedTime').value || null,p_adults:adults,p_children:children,p_rooms:positiveInteger(control('roomsRequested').value),
       p_guest_full_name:control('guestName').value.trim(),p_guest_email:control('guestEmail').value.trim(),p_guest_phone:control('guestPhone').value.trim(),p_guest_message:control('guestMessage').value.trim() || null
     };const pricedPayload={...standardPayload,p_optional_component_ids:state.selectedOptionalIds,p_pickup_location_id:control('packagePickupSelect').value||null,p_dropoff_location_id:state.listing.is_package?(control('packageDropoffSelect').value||null):null};
-    const {data,error}=await requireSupabase().rpc('create_priced_booking_request',pricedPayload);
-    if (error) throw error;
+    const data=await submitProtectedBooking('single',pricedPayload);
     form.reset();state.selectedOptionalIds=[];populateBookingForm();
     setMessage(enquiryMessage, `Enquiry sent. Reference ${data.booking_reference}. ${data.quoted_total==null?'Price confirmation is required.':`Quoted total ${formatMoney(data.quoted_total,data.quote_currency)}.`} The operator must accept and confirm it.`, 'success');
   } catch (error) { setMessage(enquiryMessage, error.message, 'error'); }

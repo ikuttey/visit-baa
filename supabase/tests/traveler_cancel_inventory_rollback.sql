@@ -6,7 +6,7 @@ declare
  b public.businesses; admin_id uuid; l_id uuid; r_id uuid;
  traveler uuid:=gen_random_uuid(); outsider uuid:=gen_random_uuid();
  d date:=(now() at time zone 'Indian/Maldives')::date+7;
- q public.booking_enquiries; initial_status public.enquiry_status; ledger_count integer;
+ q public.booking_enquiries; initial_status public.enquiry_status; ledger_count integer; v_key uuid; v_payload jsonb; v_gateway jsonb;
 begin
  select * into b from public.businesses where business_name like 'Visit Baa QA%' and status='verified' and is_active order by id limit 1;
  if b.id is null then raise exception 'Dedicated staging QA operator required';end if;
@@ -34,13 +34,25 @@ begin
  foreach initial_status in array array['new','accepted','confirmed']::public.enquiry_status[] loop
    perform set_config('request.jwt.claim.sub',traveler::text,true);
    perform set_config('request.jwt.claims',json_build_object('sub',traveler,'role','authenticated')::text,true);
+   v_key:=gen_random_uuid();
+   v_payload:=jsonb_build_object('p_listing_id',l_id,'p_room_id',r_id,'p_requested_date',d,'p_check_out_date',d+2,'p_adults',2,'p_rooms',1,'p_guest_full_name','QA Traveler','p_guest_email',traveler::text||'@example.invalid','p_guest_phone','+960 7771234');
+   execute 'set local role service_role';
+   perform public.booking_gateway_authorize(v_key,traveler,'single',v_payload);
+   v_gateway:=public.booking_gateway_submit(v_key,traveler,'single',v_payload);
+   execute 'reset role';
    execute 'set local role authenticated';
-   q:=public.create_booking_request(p_listing_id=>l_id,p_room_id=>r_id,p_requested_date=>d,p_check_out_date=>d+2,p_adults=>2,p_rooms=>1,p_guest_full_name=>'QA Traveler',p_guest_email=>traveler::text||'@example.invalid',p_guest_phone=>'+960 7771234');
+   select * into q from public.booking_enquiries where id=(v_gateway->'result'->>'id')::uuid;
    if q.traveler_id is distinct from traveler then raise exception 'Booking must belong to test traveler';end if;
+   execute 'reset role';
+   if (select count(*) from public.room_availability where room_id=r_id and available_date in(d,d+1) and available_quantity=3 and held_quantity=0 and booked_quantity=0 and external_booked_quantity=1)<>2 then raise exception 'New request incorrectly changed inventory';end if;
+   execute 'set local role authenticated';
    if initial_status<>'new' then
      perform set_config('request.jwt.claim.sub',b.owner_id::text,true);
      perform set_config('request.jwt.claims',json_build_object('sub',b.owner_id,'role','authenticated')::text,true);
      q:=public.operator_update_booking(q.id,'accepted','QA accept');
+     execute 'reset role';
+     if (select count(*) from public.room_availability where room_id=r_id and available_date in(d,d+1) and available_quantity=2 and held_quantity=1 and booked_quantity=0 and external_booked_quantity=1)<>2 then raise exception 'Acceptance did not hold exactly one room';end if;
+     execute 'set local role authenticated';
      if initial_status='confirmed' then q:=public.operator_update_booking(q.id,'confirmed','QA confirm');end if;
    end if;
    execute 'reset role';

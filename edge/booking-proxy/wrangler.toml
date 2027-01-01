@@ -1,0 +1,10 @@
+name = "visit-baa-booking-proxy"
+main = "worker.mjs"
+compatibility_date = "2025-08-01"
+# Choose an unused namespace ID in your Cloudflare account before staging.
+[[ratelimits]]
+name = "BOOKING_INGRESS_LIMIT"
+namespace_id = "41027"
+simple = { limit = 60, period = 60 }
+# Set BOOKING_GATEWAY_URL, BOOKING_ALLOWED_ORIGINS and BOOKING_PROXY_SECRET
+# in the staging Worker environment. Do not commit credentials.

@@ -32,9 +32,21 @@ async function assertNoOverflow(page, label) {
 }
 
 try {
+  // A blocked CDN must not prevent the independent date control from initializing.
+  // Abort all external traffic for this specific regression; no catalog is needed.
+  const offline = await browser.newContext();
+  await offline.route('**/*', route => new URL(route.request().url()).origin === baseUrl ? route.continue() : route.abort());
+  const offlinePage = await offline.newPage();
+  await offlinePage.goto(baseUrl + '/index.html', {waitUntil:'domcontentloaded'});
+  await offlinePage.locator('#whenButton').waitFor({state:'visible'});
+  await offlinePage.locator('#whenButton').click();
+  await offlinePage.locator('#whenDialog[open]').waitFor();
+  await offline.close();
+  console.log('Homepage date selector works even when all external/CDN requests fail.');
   const homeContext = await browser.newContext({ viewport:{ width:1280, height:900 } });
   const homePage = await homeContext.newPage();
   const homeErrors=[];homePage.on('pageerror',error=>homeErrors.push(error.message));
+  homePage.on('requestfailed',request=>console.error('Marketplace resource failed:',request.url(),request.failure()?.errorText));
   await homePage.goto(`${baseUrl}/index.html`, { waitUntil:'networkidle' });
   const future = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
   const checkout = new Date(Date.parse(`${future}T12:00:00Z`) + 2 * 86400000).toISOString().slice(0, 10);

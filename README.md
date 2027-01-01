@@ -52,3 +52,8 @@ npm run test:browser:marketplace
 The floating manta planner lazy-loads current public marketplace data when opened. Its deterministic, question-by-question flow searches the shared directional route network, real availability, stays, and experiences; it never exposes or calls a client-side AI key. Selected services remain one editable My Baa Trip draft until the traveler explicitly sends separate, revalidated operator requests. Payments stay direct between traveler and operator, with Visit Baa recording references only.
 
 The pre-implementation backup is in `backup-before-supabase-20260817-1200/`.
+
+### Booking protection review branch
+
+See [BOOKING_PROTECTION.md](BOOKING_PROTECTION.md) for the server-enforced
+guest/traveler booking protection, staging setup, and release gates.

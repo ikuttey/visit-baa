@@ -1,7 +1,8 @@
 import { maldivesToday } from './maldives-date.js';
 import { nightsBetween } from './marketplace.js';
 import { minutesToTime } from './route-planner.js';
-import { loadTransferNetwork, searchTransferRoutes } from './transfer-service.js';
+// Keep the local date picker usable independently of the remote Supabase module.
+const loadTransferService = () => import('./transfer-service.js');
 
 function setupHomepageControls() {
   const oldDate = document.getElementById('travelDate');
@@ -108,6 +109,7 @@ async function ensureRouteNetwork() {
   const status = document.getElementById('routeStatus');
   status.textContent = 'Loading published transfer routes…';
   try {
+    const { loadTransferNetwork } = await loadTransferService();
     const network = await loadTransferNetwork();
     const from = document.getElementById('routeFrom');
     const to = document.getElementById('routeTo');
@@ -139,6 +141,7 @@ document.getElementById('routeForm').addEventListener('submit', async (event) =>
     if (!search.from || !search.to || !search.date) throw new Error('Choose a real origin, destination, and travel date.');
     if (search.from === search.to) throw new Error('Origin and destination must be different.');
     status.textContent = 'Checking schedules, direction, capacity, and connections…';
+    const { searchTransferRoutes } = await loadTransferService();
     const response = await searchTransferRoutes(search);
     if (response.schemaPending) throw new Error('Route data is not connected yet.');
     if (!response.options.length) throw new Error('No valid published route is available for that direction and date. Try another date or route.');
