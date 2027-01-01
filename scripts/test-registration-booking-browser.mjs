@@ -5,6 +5,7 @@ import path from 'node:path';
 import {chromium} from 'playwright';
 import {browserLaunchOptions} from './browser-launch-options.mjs';
 import {maldivesToday,addCalendarDays} from '../assets/js/maldives-date.js';
+import {LISTING_CATEGORIES} from '../assets/js/service-catalogs.js';
 const root=process.cwd();
 const types={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.jpg':'image/jpeg','.svg':'image/svg+xml','.png':'image/png'};
 const server=createServer(async(req,res)=>{try{const file=path.resolve(root,'.'+decodeURIComponent(new URL(req.url,'http://localhost').pathname));if(!file.startsWith(root+path.sep))throw Error();const body=await readFile(file);res.writeHead(200,{'Content-Type':types[path.extname(file)]||'application/octet-stream'});res.end(body);}catch{res.writeHead(404);res.end();}});
@@ -45,7 +46,7 @@ for(const width of [390,1366]){
  await op.locator('#businessDescription').fill('Synthetic business description for local QA.');await op.locator('#businessAccuracyConfirmed').check();await op.locator('#businessTermsAccepted').check();await noOverflow(op,'body');await op.locator('#businessSubmitButton').click();
  await op.waitForFunction(()=>window.__businessPayload);const business=await op.evaluate(()=>window.__businessPayload);assert.equal(business.phone,'+960 7772222');assert.equal(business.registration_number,'QA-REG-001');assert.equal(business.google_maps_url,'https://maps.app.goo.gl/Abc123');await op.close();console.log('PASS business wizard, required number, phone edit, optional map, validation and preserved input '+width+'px');
  const untouched=await pageFor(viewport,'traveler','transfer');await untouched.goto(base+'/listing.html?id=listing-qa&date='+day);await untouched.getByRole('button',{name:'Send booking enquiry'}).click();await untouched.waitForFunction(()=>document.querySelector('#guestPhone').value==='+960 7771234');assert.equal(await untouched.locator('#guestName').inputValue(),'Profile name');assert.equal(await untouched.locator('#guestEmail').inputValue(),'account@example.invalid');await untouched.close();console.log('PASS all three signed-in contact fields prefilled '+width+'px');
- for(const kind of ['accommodation','transfer','package','excursion']){
+ for(const kind of [...LISTING_CATEGORIES,'package']){
   const page=await pageFor(viewport,kind==='accommodation'?'traveler':'guest',kind);
   await page.goto(base+'/listing.html?id=listing-qa&checkin='+day+'&checkout='+next+'&date='+day);
   await page.getByRole('button',{name:'Send booking enquiry'}).click({timeout:15000});
