@@ -254,6 +254,7 @@ function populateBookingForm() {
   document.querySelectorAll('.experience-booking-field').forEach((field) => { field.hidden = accommodation; });
   document.querySelectorAll('.package-booking-field').forEach((field)=>{field.hidden=!packageListing;});
   control('checkOutDate').required = accommodation;
+  control('requestedDate').disabled=false;control('requestedTime').disabled=false;control('guestCount').removeAttribute('max');
   control('requestedDateLabel').textContent = accommodation ? 'Check-in' : (state.listing.category === 'transfer' ? 'Travel date' : 'Activity date');
   control('guestCountLabel').textContent = accommodation ? 'Adults' : (state.listing.category === 'transfer' ? 'Passengers' : 'Guests');
   control('requestedDate').min = maldivesToday(); control('checkOutDate').min = control('requestedDate').min;
@@ -271,7 +272,9 @@ function populateBookingForm() {
   populateRatePlans();
   if(bookingFieldsBound)return;bookingFieldsBound=true;
   availability.addEventListener('change', () => {
-    const slot = state.availability.find((item) => item.id === availability.value); if (!slot) {control('guestCount').removeAttribute('max');return;}
+    const slot = state.availability.find((item) => item.id === availability.value);
+    control('requestedDate').disabled=!!slot;control('requestedTime').disabled=!!slot;
+    if (!slot) {control('guestCount').removeAttribute('max');updateQuote();return;}
     control('requestedDate').value = slot.available_date; control('requestedTime').value = slot.start_time || ''; control('guestCount').max = slot.remaining_spaces; updateQuote();
   });
   control('roomSelect').addEventListener('change', () => { populateRatePlans(); updateQuote(); });
